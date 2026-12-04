@@ -50,7 +50,7 @@ button.ghost:hover{border-color:var(--acc)}
       <div class="field"><label>Nome do recebedor (máx 25)</label><input id="name" placeholder="João Silva" maxlength="25"></div>
       <div class="field"><label>Cidade (máx 15)</label><input id="city" placeholder="SAO PAULO" maxlength="15"></div>
       <div class="row">
-        <div class="field"><label>Valor (opcional)</label><input id="amount" type="number" step="0.01" placeholder="0.00"></div>
+        <div class="field"><label>Valor (opcional)</label><input id="amount" type="number" min="0.01" max="9999999999.99" step="0.01" placeholder="0.00"></div>
         <div class="field"><label>TxID (opcional)</label><input id="txid" placeholder="***" maxlength="25"></div>
       </div>
       <div class="field"><label>Descrição (opcional)</label><input id="desc" placeholder="Pagamento" maxlength="40"></div>
@@ -78,8 +78,9 @@ const $=s=>document.querySelector(s);
 // ═══════ CRC16-CCITT (polinômio 0x1021) — padrão BACEN ═══════
 function crc16(str){
   let crc=0xFFFF;
-  for(let i=0;i<str.length;i++){
-    crc^=(str.charCodeAt(i)<<8);
+  const bytes=new TextEncoder().encode(str);
+  for(let i=0;i<bytes.length;i++){
+    crc^=(bytes[i]<<8);
     for(let j=0;j<8;j++){
       crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);
       crc&=0xFFFF;
@@ -90,8 +91,10 @@ function crc16(str){
 
 // ═══════ TLV (Type-Length-Value) ═══════
 function tlv(id,val){
-  const len=String(val.length).padStart(2,'0');
-  return id+len+val;
+  val=String(val);
+  const byteLength=new TextEncoder().encode(val).length;
+  if(byteLength>99)throw new RangeError('Campo BR Code excede 99 bytes.');
+  return id+String(byteLength).padStart(2,'0')+val;
 }
 
 // ═══════ Gera payload PIX estático (BR Code) ═══════
@@ -109,8 +112,15 @@ function buildPix({key,name,city,amount,txid,desc}){
   // 53 - Transaction Currency (986 = BRL)
   p+=tlv('53','986');
   // 54 - Transaction Amount
-  if(amount&&parseFloat(amount)>0){
-    p+=tlv('54',parseFloat(amount).toFixed(2));
+  if(amount!=null&&String(amount).trim()!==''){
+    const raw=String(amount).trim();
+    const numeric=Number(raw);
+    if(!/^\d+(\.\d{1,2})?$/.test(raw)||!Number.isFinite(numeric)||numeric<=0){
+      throw new Error('Valor deve ser positivo e ter no máximo 2 casas decimais.');
+    }
+    const formatted=numeric.toFixed(2);
+    if(formatted.length>13)throw new Error('Valor excede o limite do campo BR Code.');
+    p+=tlv('54',formatted);
   }
   // 58 - Country Code
   p+=tlv('58','BR');
@@ -139,7 +149,14 @@ function build(){
   const amount=$('#amount').value;
   const txid=$('#txid').value;
   const desc=$('#desc').value.trim();
-  const payload=buildPix({key,name,city,amount,txid,desc});
+  let payload;
+  try{
+    payload=buildPix({key,name,city,amount,txid,desc});
+  }catch(error){
+    $('#msg').innerHTML='<div class="msg err"></div>';
+    $('#msg').firstElementChild.textContent=error.message;
+    return;
+  }
   $('#payload').textContent=payload;
 
   // Gera QR Code via API pública (api.qrserver.com)
