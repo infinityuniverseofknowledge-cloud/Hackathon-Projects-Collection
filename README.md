@@ -1,10 +1,10 @@
 # Hackathon Projects Collection
 
-A collection of 64 experimental web projects created as an independent technology portfolio.
+A collection of experimental web projects created as an independent technology portfolio.
 
 ## Overview
 
-This repository contains 64 experimental projects covering artificial intelligence, machine learning, cybersecurity, education, space technology, Earth observation, scientific computing, quantum technology, biotechnology, healthcare, agriculture, climate technology, smart cities, infrastructure, simulation, data visualization and interactive applications.
+This repository contains experimental projects covering artificial intelligence, machine learning, cybersecurity, education, space technology, Earth observation, scientific computing, quantum technology, biotechnology, healthcare, agriculture, climate technology, smart cities, infrastructure, simulation, data visualization and interactive applications.
 
 ## Technologies
 
@@ -16,4 +16,4 @@ Miqueias B Werlich
 
 ## Projects
 
-The repository contains 64 independent experimental projects and prototypes.
+The repository contains independent experimental projects and prototypes. The project count is under review; HTML file count is not a reliable count of distinct projects.
