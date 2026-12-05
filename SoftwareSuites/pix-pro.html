@@ -62,6 +62,8 @@ button.ghost:hover{border-color:var(--acc)}
       <div class="qr-box" id="qrbox"><div class="empty">Preencha os dados<br>e clique em <b>Gerar</b></div></div>
       <div class="payload" id="payload">—</div>
       <div id="msg"></div>
+      <p>Privacidade: gerar a imagem envia o código PIX completo, incluindo chave, nome, cidade e dados opcionais, a api.qrserver.com. Use o código copia e cola sem enviá-lo ao serviço.</p>
+      <button class="ghost" id="qr">Enviar dados e gerar QR externo</button>
       <button class="ghost" id="copy">📋 Copiar payload PIX</button>
       <button class="ghost" id="test">🔍 Validar CRC16</button>
       <div class="info">
@@ -138,7 +140,16 @@ function buildPix({key,name,city,amount,txid,desc}){
   return p+crc;
 }
 
+let qrVersion=0;
+function invalidate(){
+  qrVersion++;
+  $('#payload').textContent='—';
+  $('#qrbox').innerHTML='<div class="empty">Gere um código PIX atualizado</div>';
+  $('#crcinfo').textContent='';
+  $('#msg').textContent='';
+}
 function build(){
+  invalidate();
   const key=$('#key').value.trim();
   const name=$('#name').value.trim();
   const city=$('#city').value.trim();
@@ -159,12 +170,7 @@ function build(){
   }
   $('#payload').textContent=payload;
 
-  // Gera QR Code via API pública (api.qrserver.com)
-  const url='https://api.qrserver.com/v1/create-qr-code/?size=400x400&data='+encodeURIComponent(payload)+'&ecc=M&qzone=2';
-  const img=new Image();
-  img.onload=()=>{ $('#qrbox').innerHTML=''; $('#qrbox').appendChild(img); img.style.width='100%'; img.style.maxWidth='340px'; };
-  img.onerror=()=>{ $('#qrbox').innerHTML='<div class="empty">Erro ao gerar QR</div>'; };
-  img.alt='QR Code PIX'; img.src=url;
+  $('#qrbox').innerHTML='<div class="empty">Código pronto. Para imagem QR, confirme o envio ao serviço externo no botão abaixo.</div>';
 
   // Mostra CRC
   const crc=payload.slice(-4);
@@ -185,6 +191,19 @@ function validateCRC(){
   }
 }
 
+function generateExternalQR(){
+  const payload=$('#payload').textContent;
+  if(!payload||payload==='—') { $('#msg').textContent='Gere um código PIX antes.'; return; }
+  const version=++qrVersion;
+  const img=new Image();
+  img.referrerPolicy='no-referrer';
+  img.onload=()=>{ if(version!==qrVersion)return; $('#qrbox').innerHTML=''; $('#qrbox').appendChild(img); img.style.width='100%'; img.style.maxWidth='340px'; };
+  img.onerror=()=>{ if(version===qrVersion)$('#qrbox').innerHTML='<div class="empty">Erro ao gerar QR</div>'; };
+  img.alt='QR Code PIX';
+  img.src='https://api.qrserver.com/v1/create-qr-code/?size=400x400&data='+encodeURIComponent(payload)+'&ecc=M&qzone=2';
+}
+$('#qr').onclick=generateExternalQR;
+for(const id of ['key','name','city','amount','txid','desc']) $("#"+id).addEventListener('input',invalidate);
 $('#gen').onclick=build;
 $('#copy').onclick=async()=>{
   const p=$('#payload').textContent;
@@ -193,11 +212,6 @@ $('#copy').onclick=async()=>{
 };
 $('#test').onclick=validateCRC;
 
-// Auto-gera exemplo inicial
-$('#key').value='+5511999999999';
-$('#name').value='JOAO SILVA';
-$('#city').value='SAO PAULO';
-build();
 </script>
 </body>
 </html>
