@@ -6029,23 +6029,14 @@ function renderFractal(){
 }
 
 /* ============ STORAGE ============ */
+// This demo does not own any identified persistent storage keys.
+// Do not expose, interpolate, or delete other applications' origin data.
 function refreshStorage(){
   var e = $('storage-list');
-  if(!e) return;
-  var h = '';
-  for(var k in localStorage){
-    if(localStorage.hasOwnProperty(k)){
-      var v = localStorage.getItem(k);
-      h += '<div class="kv-row"><span class="k">'+esc(k)+'</span><span class="v">'+v.length+' chars</span><button class="btn btn-xs" onclick="localStorage.removeItem(\''+k+'\');refreshStorage();toast(\'Deleted\',\'warn\')">×</button></div>';
-    }
-  }
-  e.innerHTML = h || '<div class="empty">No stored data</div>';
+  if(e) e.textContent = 'No OmniForge-managed persistent data identified.';
 }
 function clearStorageAll(){
-  if(!confirm('Clear all local storage?')) return;
-  localStorage.clear();
-  refreshStorage();
-  toast('Storage cleared','warn');
+  toast('No OmniForge-managed storage to clear; other applications are preserved.','info');
 }
 function refreshCache(){
   var e = $('cache-info');
@@ -6132,9 +6123,7 @@ function exportAll(){
 }
 function importData(){ toast('Import not implemented in demo', 'info'); }
 function clearAllData(){
-  if(!confirm('Clear all data?')) return;
-  localStorage.clear();
-  toast('Cleared', 'warn');
+  toast('No OmniForge-managed persistent data to clear; other applications are preserved.', 'info');
 }
 
 /* ============ CONSOLE ============ */
@@ -6144,21 +6133,26 @@ function execSysConsole(){
   var cmd = inp.value.trim();
   if(!cmd) return;
   var term = $('sys-console-term');
+  if(!term) return;
   var log = document.createElement('div');
   log.className = 'line info';
   log.textContent = '> ' + cmd;
   term.appendChild(log);
   var result = '';
-  try{
-    var r = eval(cmd);
-    if(r !== undefined) result = String(r);
-  }catch(e){ result = 'Error: ' + e.message; }
-  if(result){
-    var l2 = document.createElement('div');
-    l2.className = 'line ok';
-    l2.textContent = result;
-    term.appendChild(l2);
+  var normalized = cmd.toLowerCase();
+  if(normalized === 'help'){
+    result = 'Read-only commands: help, app.stats.toollaunches, document.title';
+  }else if(normalized === 'app.stats.toollaunches'){
+    result = String(APP.stats.toolLaunches);
+  }else if(normalized === 'document.title'){
+    result = String(document.title);
+  }else{
+    result = 'Unsupported command. Type help for available read-only commands.';
   }
+  var line = document.createElement('div');
+  line.className = normalized === 'help' || normalized === 'app.stats.toollaunches' || normalized === 'document.title' ? 'line ok' : 'line warn';
+  line.textContent = result;
+  term.appendChild(line);
   term.scrollTop = term.scrollHeight;
   inp.value = '';
 }
@@ -6166,7 +6160,7 @@ function initSysConsole(){
   var t = $('sys-console-term');
   if(!t) return;
   t.innerHTML = '';
-  ['OMNIFORGE Console v1.0','Type JavaScript expressions.','Try: APP.stats.toolLaunches','Or: document.title'].forEach(function(line, i){
+  ['OMNIFORGE Console v1.0','Read-only command console.','Type help for allowed commands.'].forEach(function(line, i){
     var d = document.createElement('div');
     d.className = 'line ' + (i === 0 ? 'sys' : 'muted');
     d.textContent = line;

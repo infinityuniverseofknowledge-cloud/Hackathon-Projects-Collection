@@ -256,6 +256,7 @@ transition:var(--t1);position:relative}
 <span class="pl"><span class="dt g"></span><span id="sysStatus">SISTEMAS NOMINAIS</span></span>
 <span class="pl mn" id="stClock">T+ --:--:--</span>
 <span class="pl mn" id="stCycle">Ciclo 0</span>
+<span class="pl" title="Ambiente fictício; sem telemetria externa">SIMULAÇÃO LOCAL · DADOS FICTÍCIOS</span>
 <span class="pl mn" id="stO2">O&#8322; 98%</span>
 <button class="btn bg2 mbt" onclick="document.querySelector('.side').classList.toggle('on')">&#9776;</button>
 <button class="btn bg2" onclick="cycleTheme()" title="Tema">&#127756;</button>
@@ -729,7 +730,7 @@ transition:var(--t1);position:relative}
 
 <section id="s-dashboard" class="sec on">
 <h1>AETHER STATION — Painel de Comando</h1>
-<p class="sub">Console central da estação orbital Kepler-442. Todos os subsistemas online.</p>
+<p class="sub">Simulação local: status e telemetria são fictícios; não há conexão com sensores ou uma estação real.</p>
 <div class="g4" id="dashKPIs"></div>
 <div class="g2">
 <div class="cd"><h2>&#127756; Esquemático Orbital</h2>
@@ -760,7 +761,7 @@ transition:var(--t1);position:relative}
 
 <section id="s-stationmap" class="sec">
 <h1>&#128506; Mapa da Estação</h1>
-<p class="sub">Clique nos módulos. Selecione o tipo no painel lateral.</p>
+<p class="sub">Clique ou foque um compartimento vazio e pressione Enter. Cada instalação custa créditos; compartimentos ocupados não podem ser sobrescritos. Valores e telemetria são simulados, sem conexão com hardware real.</p>
 <div class="cd">
 <div class="rb" style="margin-bottom:10px">
 <div class="rw">
@@ -16624,7 +16625,8 @@ function buildStationGrid(){
   for(var y=0;y<APP.H;y++){
     for(var x=0;x<APP.W;x++){
       var i=y*APP.W+x;
-      h+='<div class="deck '+APP.station[i]+'" data-i="'+i+'" onclick="placeDeck('+i+')"></div>';
+      var safeType=APP.station[i]==='EM'||deckCost(APP.station[i])!==null?APP.station[i]:'EM';
+      h+='<div class="deck '+safeType+'" data-i="'+i+'" role="button" tabindex="0" aria-label="Compartimento '+(i+1)+': '+safeType+'" onclick="placeDeck('+i+')" onkeydown="if(event.keyCode===13||event.keyCode===32){event.preventDefault();placeDeck('+i+');}"></div>';
     }
   }
   e.innerHTML=h;
@@ -16642,54 +16644,89 @@ function buildDashMap(){
   }
   e.innerHTML=h;
 }
-function setDeckType(t){APP.deckType=t;var e=$('deckInfo');if(e)e.textContent=t?'Tipo: '+t:'Nenhum tipo';var s=$('deckSel');if(s)s.value=t;}
-function placeDeck(i){
-  if(!APP.deckType){toast('Selecione um tipo de módulo primeiro','wn');return;}
-  APP.station[i]=APP.deckType;
+/* ── Transações de construção: custos de referência em milhares de créditos ── */
+var DECK_COST_K={HB:120,LS:180,PW:250,RS:320,MD:150,CR:100,AR:90,CM:200,MN:280,BT:140,DK:400};
+function deckCost(t){return Object.prototype.hasOwnProperty.call(DECK_COST_K,t)?DECK_COST_K[t]*1000:null;}
+function setDeckType(t){
+  if(t!==''&&deckCost(t)===null){toast('Tipo de módulo inválido','er');return;}
+  APP.deckType=t||null;
+  var e=$('deckInfo');
+  if(e)e.textContent=APP.deckType?'Tipo: '+APP.deckType+' · custo '+fC(deckCost(APP.deckType)):'Nenhum tipo';
+  var s=$('deckSel');if(s)s.value=APP.deckType||'';
+}
+function syncDeckCell(i,t){
   var el=document.querySelector('.deck[data-i="'+i+'"]');
-  if(el)el.className='deck '+APP.deckType;
-  var costs={HB:120,LS:180,PW:250,RS:320,MD:150,CR:100,AR:90,CM:200,MN:280,BT:140,DK:400};
-  var c=costs[APP.deckType]||100;
-  if(APP.credits>=c*1000){APP.credits-=c*1000;toast('Módulo instalado: '+APP.deckType+' (-'+fC(c*1000)+')','ok');}
-  else toast('Créditos insuficientes','er');
-  renderMapStats();updateHeader();
+  if(el){el.className='deck '+t;el.setAttribute('aria-label','Compartimento '+(i+1)+': '+t);}
+}
+function placeDeck(i){
+  if(!APP.deckType||deckCost(APP.deckType)===null){toast('Selecione um tipo de módulo válido','wn');return false;}
+  if(!Array.isArray(APP.station)||!Number.isInteger(i)||i<0||i>=APP.station.length){toast('Compartimento inválido','er');return false;}
+  if(APP.station[i]!=='EM'){toast('Compartimento ocupado; nenhum crédito foi debitado','wn');return false;}
+  var cost=deckCost(APP.deckType),balance=Number(APP.credits);
+  if(!Number.isFinite(balance)||balance<cost){toast('Créditos insuficientes: necessários '+fC(cost),'er');return false;}
+  /* Commit only after every precondition passes: balance and grid stay atomic. */
+  APP.station[i]=APP.deckType;
+  APP.credits=balance-cost;
+  syncDeckCell(i,APP.deckType);
+  toast('Módulo instalado: '+APP.deckType+' (-'+fC(cost)+')','ok');
+  renderMapStats();updateHeader();return true;
 }
 function fillStation(t){
-  APP.deckType=t;
-  for(var i=0;i<APP.station.length;i++){
-    if(Math.random()<0.35&&APP.station[i]==='EM'){
-      APP.station[i]=t;
-      var el=document.querySelector('.deck[data-i="'+i+'"]');
-      if(el)el.className='deck '+t;
-    }
-  }
-  toast('Preenchido com '+t,'ok');
-  renderMapStats();
+  var cost=deckCost(t);
+  if(cost===null){toast('Tipo de módulo inválido','er');return false;}
+  if(!Array.isArray(APP.station)){toast('Mapa da estação inválido','er');return false;}
+  /* Plan first, then charge and place as one all-or-nothing bulk transaction. */
+  var planned=[];
+  for(var i=0;i<APP.station.length;i++)if(APP.station[i]==='EM'&&Math.random()<0.35)planned.push(i);
+  if(!planned.length){toast('Nenhum compartimento vazio selecionado','wn');return false;}
+  var total=planned.length*cost,balance=Number(APP.credits);
+  if(!Number.isFinite(balance)||balance<total){toast('Créditos insuficientes: lote requer '+fC(total),'er');return false;}
+  setDeckType(t);
+  for(var j=0;j<planned.length;j++){var idx=planned[j];APP.station[idx]=t;syncDeckCell(idx,t);}
+  APP.credits=balance-total;
+  toast('Lote instalado: '+planned.length+' × '+t+' (-'+fC(total)+')','ok');
+  renderMapStats();updateHeader();return true;
 }
-function clearStation(){
-  for(var i=0;i<APP.station.length;i++)APP.station[i]='EM';
-  $$('.deck').forEach(function(d){d.className='deck'});
-  toast('Estação limpa','wn');renderMapStats();
+function stationAccounting(){
+  var occupied=0,referenceCost=0;
+  for(var i=0;i<APP.station.length;i++){
+    var t=APP.station[i];
+    if(t&&t!=='EM'){occupied++;var c=deckCost(t);if(c!==null)referenceCost+=c;}
+  }
+  return {capacity:APP.station.length,occupied:occupied,empty:APP.station.length-occupied,
+    occupancy:APP.station.length?Math.round(occupied/APP.station.length*100):0,referenceCost:referenceCost};
 }
 function renderMapStats(){
   var e=$('mapStats');if(!e)return;
   var counts={};
   for(var i=0;i<APP.station.length;i++){var t=APP.station[i];counts[t]=(counts[t]||0)+1;}
+  var a=stationAccounting();
   e.innerHTML=
     '<div class="st pu"><div class="v">'+(counts.HB||0)+'</div><div class="l">Habitat</div></div>'+
-    '<div class="st gr"><div class="v">'+(counts.LS||0)+'</div><div class="l">Suporte</div></div>'+
+    '<div class="st gr"><div class="v">'+(counts.LS||0)+'</div><div class="l">Suporte vital</div></div>'+
     '<div class="st wn"><div class="v">'+(counts.PW||0)+'</div><div class="l">Energia</div></div>'+
-    '<div class="st inf"><div class="v">'+(counts.RS||0)+'</div><div class="l">Pesquisa</div></div>';
+    '<div class="st inf"><div class="v">'+(counts.RS||0)+'</div><div class="l">Pesquisa</div></div>'+
+    '<div class="st"><div class="v">'+a.occupied+'/'+a.capacity+'</div><div class="l">Compartimentos · '+a.occupancy+'% ocupados</div></div>'+
+    '<div class="st"><div class="v">'+fC(a.referenceCost)+'</div><div class="l">Custo-base de reposição · estimativa</div></div>';
 }
 function genStation(){
   var types=['HB','LS','PW','RS','MD','CR','AR','CM','MN','BT','DK'];
+  if(!Array.isArray(APP.station)){toast('Mapa da estação inválido','er');return false;}
+  var balance=Number(APP.credits);
+  if(!Number.isFinite(balance)||balance<0){toast('Saldo de créditos inválido','er');return false;}
+  /* Add a randomized, budget-capped plan only into empty cells; never erase user modules. */
+  var plan=[],spent=0;
   for(var i=0;i<APP.station.length;i++){
-    if(Math.random()<0.45)APP.station[i]=pk(types);
-    else APP.station[i]='EM';
+    if(APP.station[i]!=='EM'||Math.random()>=0.45)continue;
+    var t=pk(types),cost=deckCost(t);
+    if(cost!==null&&spent+cost<=balance){plan.push({index:i,type:t});spent+=cost;}
   }
-  buildStationGrid();renderMapStats();
-  toast('Estação gerada','ok');
-  lg('dashLog','Estação gerada proceduralmente','sy');
+  if(!plan.length){toast('Nenhum módulo selecionado dentro do saldo disponível','wn');return false;}
+  for(var j=0;j<plan.length;j++){var item=plan[j];APP.station[item.index]=item.type;syncDeckCell(item.index,item.type);}
+  APP.credits=balance-spent;
+  buildStationGrid();renderMapStats();updateHeader();
+  toast('Estação ampliada: '+plan.length+' módulos (-'+fC(spent)+')','ok');
+  lg('dashLog','Layout procedural acrescentado com cobrança','sy');return true;
 }
 function saveStation(){
   try{
@@ -16704,8 +16741,13 @@ function loadStation(){
   try{
     var d=JSON.parse(localStorage.getItem('aether_station'));
     if(!d){toast('Nenhum save encontrado','wn');return;}
-    APP.station=d.station;APP.credits=d.credits;APP.cycle=d.cycle||0;
-    if(d.power)APP.power=d.power;if(d.life)APP.life=d.life;if(d.resources)APP.resources=d.resources;
+    // Validate the entire snapshot before mutating state or rendering its values.
+    var validGrid=Array.isArray(d.station)&&d.station.length===APP.W*APP.H&&d.station.every(function(t){return t==='EM'||(typeof t==='string'&&deckCost(t)!==null);});
+    var validGroup=function(group,defaults){return group===undefined || (group && typeof group==='object' && !Array.isArray(group) && Object.keys(defaults).every(function(k){return typeof group[k]==='number' && Number.isFinite(group[k]);}));};
+    if(!validGrid || typeof d.credits!=='number' || !Number.isFinite(d.credits) || (d.cycle!==undefined && (!Number.isInteger(d.cycle)||d.cycle<0)) || !validGroup(d.power,APP.power) || !validGroup(d.life,APP.life) || !validGroup(d.resources,APP.resources)) {toast('Save inválido; estado preservado','er');return;}
+    APP.station=d.station.slice();APP.credits=d.credits;APP.cycle=d.cycle||0;
+    ['power','life','resources'].forEach(function(k){if(d[k]) Object.keys(APP[k]).forEach(function(key){APP[k][key]=d[k][key];});});
+    var grid=$('stationGrid');if(grid)grid.dataset.built='0';
     buildStationGrid();renderKPIs();renderMapStats();
     toast('Estado carregado','ok');
   }catch(e){toast('Erro ao carregar','er')}
