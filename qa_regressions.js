@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
+const dir=__dirname; const a=fs.readFileSync(path.join(dir,'AetherStation.html'),'utf8');
+const fn=a.slice(a.indexOf('function loadStation(){'),a.indexOf('function exportJSON(){'));
+let d={station:['EM','HB'],credits:10,cycle:2,power:{gen:1},life:{o2:1},resources:{fuel:1}};
+let saved=JSON.stringify(d); const app={W:2,H:1,station:['EM','EM'],credits:100,cycle:0,power:{gen:0},life:{o2:0},resources:{fuel:0}}; let grid={dataset:{built:'1'}};
+const ctx={APP:app,localStorage:{getItem:()=>saved},deckCost:t=>t==='HB'?100:null,toast:()=>{},$:()=>grid,buildStationGrid:()=>{},renderKPIs:()=>{},renderMapStats:()=>{}}; vm.createContext(ctx);vm.runInContext(fn,ctx);
+let before=JSON.stringify(app); d.station=['EM','\" onmouseover=alert(1)'];saved=JSON.stringify(d);ctx.loadStation();assert.equal(JSON.stringify(app),before);
+d.station=['EM','HB'];d.credits='oops';saved=JSON.stringify(d);ctx.loadStation();assert.equal(JSON.stringify(app),before);
+d.credits=10;saved=JSON.stringify(d);ctx.loadStation();assert.equal(app.credits,10);assert.equal(app.station[1],'HB');assert.equal(grid.dataset.built,'0');
+let omni=fs.readFileSync(path.join(dir,'OmniForge.html'),'utf8');assert(!omni.includes('localStorage.clear()'));assert(!omni.includes('localStorage.removeItem('));assert(omni.includes('other applications are preserved'));
+let aegis=fs.readFileSync(path.join(dir,'AegisControl.html'),'utf8');assert(!aegis.includes('LIVE ORBIT VIEW'));assert(!aegis.includes('LIVE DATA'));
+let kronos=fs.readFileSync(path.join(dir,'KronosTerminal.html'),'utf8');assert(!kronos.includes('Data feed connected'));assert(kronos.includes('Synthetic simulation initialized; no live feed'));
+console.log('PASS: rejected invalid and malicious saves without mutation; valid save and grid refresh; scoped OmniForge and simulation labels');
