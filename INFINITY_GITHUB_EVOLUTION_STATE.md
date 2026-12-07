@@ -7,9 +7,9 @@
 - Run `python3 tools/inventory.py` from any directory in a Git checkout to generate a fresh machine-readable tracked-file and manifest inventory. This does not discover untracked files or verify actual runtime dependencies.
 
 ## This branch: verified work
-- EcoGenesisAI (`SoftwareSuites/EcoGenesisAI`): validates finite numeric values and integer household sizes in the HTML and Python mirror; Python validation rejects huge integers without crashing. Existing and new Python test functions: 26 passed using a standard-library runner. The root duplicate is unchanged and may diverge.
+- EcoGenesisAI (`SoftwareSuites/EcoGenesisAI`): validates finite numeric values and integer household sizes in the Python mirror and rejects huge integers without crashing. An HTML counterpart was tested locally but was not uploaded: the publication service refused the large file. Existing and new Python test functions: 26 passed using a standard-library runner. The root duplicate is unchanged and may diverge.
 - New experimental `SoftwareSuites/CSVGuard`: local CSV parser and structural/formula-prefix review. 12 Node tests passed, including malformed input, multiline fields, invalid input-size limits and Unicode whitespace prefixes. The tool cannot guarantee detection or sanitization and is not security-certified. Browser UX, screen-reader accessibility, performance and third-party review remain unverified. No commercial readiness claimed.
-- No dependency installation, build of whole repository, or complete browser testing was performed.
+- The EcoGenesis HTML remains unchanged on this remote branch; complete publication and browser testing are pending. No dependency installation, build of whole repository, or complete browser testing was performed.
 
 ## Safety and deferred patches
 - Static warning counts are audit indicators, not proven vulnerabilities. Two code playgrounds execute user-supplied JS without isolation.
