@@ -5,6 +5,7 @@
 - 538 tracked files, 158 directories, 238 HTML files; files are not necessarily distinct apps. 34 identical root/SoftwareSuites HTML pairs. Detailed baseline evidence in `docs/GLOBAL_AUDIT_2026-12-07.md`.
 - PR #1 (`ascension/six-html-safety-20261206`) remains separate and unmerged; its six app changes are not part of PR #2.
 - Run `python3 tools/inventory.py` from the checkout root, or invoke its absolute path from another working directory, to print a fresh JSON inventory of tracked paths and recognized manifests/licenses. It does not discover untracked files, resolve dependencies, or verify runtime use.
+- The task-referenced `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` was not found in this working copy or by repository-wide filename search; its root path is absent on `main` and PR #2. This existing evolution-state file remains the checkpoint; no duplicate state file was created.
 
 ## This branch: verified work
 - EcoGenesisAI (`SoftwareSuites/EcoGenesisAI`): validates finite numeric values and integer household sizes in the Python mirror and rejects huge integers without crashing. An HTML counterpart was tested locally but was not uploaded: the publication service refused the large file. Existing and new Python test functions: 26 passed using a standard-library runner. The root duplicate is unchanged and may diverge.
