@@ -68,3 +68,45 @@ test("formula review flags Unicode whitespace before operators", () => {
  const report = inspectCSV(parseCSV("h\n\u00a0=1\n\u2003+2"));
  assert.equal(report.counts.review, 2);
 });
+
+test("flags C1 controls before formula-like characters", () => {
+  const report = inspectCSV(parseCSV("h\n\u0085=1"));
+  assert.equal(report.counts.review, 1);
+  assert.equal(report.counts.warning, 1);
+  assert.equal(report.issues.find((issue) => issue.code === "formula-prefix").row, 2);
+});
+
+test("round-trips deterministic adversarial quoted cells", () => {
+  const values = ["", "plain", "a,b", 'say "hi"', "line one\nline two", "line one\rline two", "CRLF\r\nrow", "é🙂", "\uFEFFinside"];
+  const rows = [["id", "payload", "extra"]];
+  for (let i = 0; i < 96; i += 1) {
+    rows.push([`row-${i}`, values[i % values.length], `${values[(i * 7 + 3) % values.length]}|${i}`]);
+  }
+  const encoded = rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+  assert.deepEqual(parseCSV(encoded), rows);
+});
+
+test("round-trips seeded mixed UTF-16 stress corpus", () => {
+  let seed = 0x4f4d4547;
+  const pick = (length) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % length;
+  };
+  const units = [0, 1, 9, 10, 13, 31, 34, 44, 61, 64, 95, 127, 128, 133, 159, 160, 0x1680, 0x2003, 0x2028, 0x2029, 0xfeff, 0xd800, 0xdc00, 0x00e9];
+  const atoms = ["🙂", "a", "Z", "\u0000", "\u0085", "\u2028", "\uFEFF", '"', ",", "\r", "\n"];
+  const rows = [["id", "a", "b", "c", "d", "e"]];
+  for (let row = 0; row < 1200; row += 1) {
+    const cells = [];
+    for (let column = 0; column < 5; column += 1) {
+      let cell = "";
+      const length = pick(25);
+      for (let i = 0; i < length; i += 1) {
+        cell += pick(2) ? atoms[pick(atoms.length)] : String.fromCharCode(units[pick(units.length)]);
+      }
+      cells.push(cell);
+    }
+    rows.push([`r${row}`, ...cells]);
+  }
+  const encoded = rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+  assert.deepEqual(parseCSV(encoded), rows);
+});

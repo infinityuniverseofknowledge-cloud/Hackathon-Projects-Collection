@@ -120,11 +120,11 @@
         issues.push({ severity: "error", code: "column-count", row: rowNumber, column: "", message: `Row ${rowNumber} has ${cells.length} columns; expected ${headers.length}.` });
       }
       cells.forEach((cell, columnIndex) => {
-        if (/^[\s\u0000-\u0020\u007f\uFEFF]*[=+\-@]/.test(cell)) {
+        if (/^[\s\u0000-\u0020\u007f-\u009f\uFEFF]*[=+\-@]/.test(cell)) {
           const col = columnName(columnIndex);
           issues.push({ severity: "review", code: "formula-prefix", row: rowNumber, column: col, message: `Cell ${col}${rowNumber} starts with a formula-like character; review before sharing or opening in spreadsheet software.` });
         }
-        if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(cell)) {
+        if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(cell)) {
           issues.push({ severity: "warning", code: "control-character", row: rowNumber, column: columnName(columnIndex), message: `Cell ${columnName(columnIndex)}${rowNumber} contains a control character.` });
         }
       });
