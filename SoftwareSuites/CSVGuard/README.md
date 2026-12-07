@@ -7,13 +7,13 @@ Aplicativo local, sem dependências, para uma triagem rápida de CSVs de pequeno
 - Abra `index.html` em um navegador moderno. Não há servidor, instalação, conta ou conexão de rede necessária.
 - Cole CSV ou selecione um arquivo de até 1 MiB; então escolha **Verificar CSV**.
 - Use **Carregar exemplo** para uma demonstração sem arquivo externo.
-- Testes (Node.js 18+; usa apenas módulos nativos): `node --test tests/csvguard.test.js`
+- Testes (Node.js 18+; usa apenas módulos nativos): `node --test tests/*.test.js`
 
 ## O que verifica
 
 - Sintaxe CSV delimitada por vírgulas: campos entre aspas, vírgulas e quebras de linha dentro de aspas, aspas escapadas (`""`), BOM inicial e finais de linha LF/CRLF/CR.
-- Linhas com quantidade de colunas diferente do cabeçalho, cabeçalhos vazios/duplicados, linhas vazias e alguns caracteres de controle.
-- Prefixos `=`, `+`, `-` e `@` no início da célula, mesmo após espaços/caracteres de controle. É um alerta conservador: números negativos e outros dados legítimos podem ser sinalizados. A checagem não tenta reproduzir o comportamento de cada planilha.
+- Linhas com quantidade de colunas diferente do cabeçalho, cabeçalhos vazios/duplicados, linhas vazias e alguns caracteres de controle, inclusive o bloco C1.
+- Prefixos `=`, `+`, `-` e `@` no início da célula, mesmo após espaços e controles C0/C1 (incluindo U+0085). É um alerta conservador: números negativos e outros dados legítimos podem ser sinalizados. A checagem não tenta reproduzir o comportamento de cada planilha.
 
 ## Limites e segurança
 
@@ -27,7 +27,8 @@ Aplicativo local, sem dependências, para uma triagem rápida de CSVs de pequeno
 - `index.html` — página, estilos e interface acessível.
 - `app.js` — eventos da interface e apresentação dos resultados.
 - `csvguard.js` — parser CSV e regras de triagem, sem dependências.
-- `tests/csvguard.test.js` — testes automatizados com `node:test`.
+- `tests/csvguard.test.js` — parser, limites e triagem, testados com `node:test`.
+- `tests/app.test.js` — harness DOM mínimo para estado de resultados e leitura de arquivos; não substitui teste em navegador.
 - `examples/demo.csv` — exemplo pequeno e não sensível para abrir/carregar.
 
 Sem alegações de novidade ou certificação; é uma ferramenta utilitária com escopo explicitamente limitado.

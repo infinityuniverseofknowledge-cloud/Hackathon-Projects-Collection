@@ -9,6 +9,13 @@
   const sample = 'name,email,note\r\n"Ava, Lee",ava@example.test,"line one\nline two"\r\nMika,mika@example.test,=1+1\r\nNoah,noah@example.test,-12';
 
   function setStatus(message) { status.textContent = message; }
+  function invalidateResults() {
+    results.hidden = true;
+    document.getElementById("summary").replaceChildren();
+    issueBody.replaceChildren();
+    document.getElementById("issue-count").textContent = "";
+    document.getElementById("clean").hidden = true;
+  }
   function addMetric(label, value) {
     const box = document.createElement("div"); box.className = "metric";
     const strong = document.createElement("strong"); strong.textContent = String(value);
@@ -58,19 +65,55 @@
     }
   }
   document.getElementById("analyze").addEventListener("click", analyze);
-  document.getElementById("sample").addEventListener("click", () => { input.value = sample; file.value = ""; setStatus("Exemplo carregado. Selecione Verificar CSV."); input.focus(); });
-  document.getElementById("clear").addEventListener("click", () => { input.value = ""; file.value = ""; results.hidden = true; setStatus("Conteúdo removido desta página."); input.focus(); });
+  document.getElementById("sample").addEventListener("click", () => {
+    input.value = sample; file.value = ""; invalidateResults();
+    setStatus("Exemplo carregado. Selecione Verificar CSV."); input.focus();
+  });
+  document.getElementById("clear").addEventListener("click", () => {
+    input.value = ""; file.value = ""; invalidateResults();
+    setStatus("Conteúdo removido desta página."); input.focus();
+  });
+  input.addEventListener("input", () => {
+    const hadResults = !results.hidden;
+    if (file.files && file.files.length) file.value = "";
+    invalidateResults();
+    if (hadResults) setStatus("Conteúdo alterado; verifique novamente.");
+  });
   file.addEventListener("change", () => {
     const selected = file.files && file.files[0];
     if (!selected) return;
-    if (selected.size > MAX_FILE_BYTES) { file.value = ""; setStatus("Arquivo maior que 1 MiB; nenhum conteúdo foi carregado."); return; }
+    input.value = "";
+    invalidateResults();
+    if (selected.size > MAX_FILE_BYTES) {
+      file.value = "";
+      setStatus("Arquivo maior que 1 MiB; nenhum conteúdo foi carregado.");
+      return;
+    }
     const reader = new FileReader();
-    reader.onerror = () => setStatus("Falha ao ler o arquivo local.");
-    reader.onload = () => {
-      input.value = String(reader.result || "");
-      if (input.value.length > CSVGuard.DEFAULT_LIMITS.maxChars) { input.value = ""; setStatus("Texto decodificado excede o limite; conteúdo descartado."); }
-      else { setStatus(`Arquivo carregado: ${selected.name}. Selecione Verificar CSV.`); }
+    const isCurrentSelection = () => file.files && file.files[0] === selected;
+    reader.onerror = () => {
+      if (!isCurrentSelection()) return;
+      input.value = ""; file.value = ""; invalidateResults();
+      setStatus("Falha ao ler o arquivo local.");
     };
-    reader.readAsText(selected);
+    reader.onload = () => {
+      if (!isCurrentSelection()) return;
+      const text = String(reader.result || "");
+      if (text.length > CSVGuard.DEFAULT_LIMITS.maxChars) {
+        input.value = ""; file.value = ""; invalidateResults();
+        setStatus("Texto decodificado excede o limite; conteúdo descartado.");
+      } else {
+        input.value = text;
+        setStatus(`Arquivo carregado: ${selected.name}. Selecione Verificar CSV.`);
+      }
+    };
+    try {
+      reader.readAsText(selected);
+    } catch {
+      if (isCurrentSelection()) {
+        input.value = ""; file.value = "";
+        setStatus("Falha ao ler o arquivo local.");
+      }
+    }
   });
 })();
