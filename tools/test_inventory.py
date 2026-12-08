@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.inventory import inventory
+from tools.inventory import inventory, is_notice_file
 
 
 class InventoryTests(unittest.TestCase):
@@ -17,6 +17,7 @@ class InventoryTests(unittest.TestCase):
             'SoftwareSuites/helix-pro/package.json',
             'SoftwareSuites/forge/LICENSE-APACHE',
             'SoftwareSuites/forge/NOTICE.txt',
+            'SoftwareSuites/OMEGA_AGI_FORGE/THIRD_PARTY_NOTICES.md',
             'SoftwareSuites/forge/Cargo.toml',
         ]
         with patch('tools.inventory.subprocess.check_output', return_value=('\0'.join(tracked) + '\0').encode()) as run_git:
@@ -34,8 +35,34 @@ class InventoryTests(unittest.TestCase):
             'SoftwareSuites/aurora/LICENSE',
             'SoftwareSuites/forge/LICENSE-APACHE',
         ])
-        self.assertEqual(result['notice_files'], ['SoftwareSuites/forge/NOTICE.txt'])
+        self.assertEqual(result['notice_files'], [
+            'SoftwareSuites/forge/NOTICE.txt',
+            'SoftwareSuites/OMEGA_AGI_FORGE/THIRD_PARTY_NOTICES.md',
+        ])
         self.assertTrue(result['root_license_present'])
+
+    def test_notice_names_cover_third_party_variants_without_broad_notes_match(self):
+        for name in (
+            'THIRD_PARTY_NOTICES.md',
+            'THIRD_PARTY_NOTICE.md',
+            'third-party-notice.txt',
+            'THIRDPARTY-NOTICES.rst',
+            'NOTICE-SECURITY.md',
+            'NOTICE.rst',
+            'NOTICE.txt',
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(is_notice_file(name))
+
+        for name in (
+            'THIRD_PARTY_NOTES.md',
+            'THIRD_PARTY_NOTICEBOARD.md',
+            'thirdparty-noticeboard.md',
+            'noticeboard.md',
+            'announcement.md',
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(is_notice_file(name))
 
     def test_does_not_infer_root_license_from_nested_license(self):
         with patch('tools.inventory.subprocess.check_output', return_value=b'SoftwareSuites/example/LICENSE\0'):

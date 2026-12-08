@@ -19,7 +19,11 @@ LICENSE_NAMES = {
     'license', 'license.md', 'license.txt', 'licence', 'licence.md', 'licence.txt',
     'copying', 'copying.md', 'copying.txt',
 }
-NOTICE_NAMES = {'notice', 'notice.md', 'notice.txt'}
+NOTICE_NAMES = {
+    'notice',
+    'third-party-notice', 'third-party-notices',
+    'thirdparty-notice', 'thirdparty-notices',
+}
 
 
 def is_dependency_manifest(name):
@@ -65,8 +69,15 @@ def is_license_file(name):
 
 
 def is_notice_file(name):
-    lowered = name.lower()
-    return lowered in NOTICE_NAMES or lowered.startswith('notice-')
+    # Normalize separators and compare filename stems, not loose prefixes.
+    normalized = name.lower().replace('_', '-')
+    stem = pathlib.PurePosixPath(normalized).stem
+    third_party_variants = (item for item in NOTICE_NAMES if item.startswith('third'))
+    return (
+        stem in NOTICE_NAMES
+        or stem.startswith('notice-')
+        or any(stem.startswith(f'{prefix}-') for prefix in third_party_variants)
+    )
 
 
 def inventory(root=ROOT):
