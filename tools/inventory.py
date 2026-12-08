@@ -8,12 +8,20 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_NAMES = {
-    'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock',
-    'requirements.txt', 'pyproject.toml', 'pipfile', 'pipfile.lock', 'poetry.lock', 'uv.lock',
+    'package.json', 'npm-shrinkwrap.json', 'package-lock.json', 'pnpm-lock.yaml',
+    'yarn.lock', 'bun.lock', 'bun.lockb',
+    'requirements.txt', 'requirements.lock', 'pyproject.toml', 'pipfile',
+    'pipfile.lock', 'poetry.lock', 'pdm.lock', 'uv.lock',
     'setup.cfg', 'cargo.toml', 'cargo.lock', 'go.mod', 'go.sum',
     'pom.xml', 'build.gradle', 'build.gradle.kts', 'gradle.lockfile',
     'composer.json', 'composer.lock', 'gemfile', 'gemfile.lock', 'mix.exs',
-    'deno.json', 'deno.jsonc',
+    'mix.lock', 'deno.json', 'deno.jsonc', 'deno.lock', 'flake.lock',
+}
+LOCKFILE_NAMES = {
+    'bun.lock', 'bun.lockb', 'cargo.lock', 'composer.lock', 'deno.lock',
+    'flake.lock', 'gemfile.lock', 'go.sum', 'gradle.lockfile', 'mix.lock',
+    'npm-shrinkwrap.json', 'package-lock.json', 'pdm.lock', 'pipfile.lock',
+    'pnpm-lock.yaml', 'poetry.lock', 'requirements.lock', 'uv.lock', 'yarn.lock',
 }
 LICENSE_NAMES = {
     'license', 'license.md', 'license.txt', 'licence', 'licence.md', 'licence.txt',
@@ -29,6 +37,11 @@ NOTICE_NAMES = {
 def is_dependency_manifest(name):
     lowered = name.lower()
     return lowered in MANIFEST_NAMES or (lowered.startswith('requirements-') and lowered.endswith('.txt'))
+
+
+def is_dependency_lockfile(name):
+    """Recognize a bounded set of common dependency lock/checksum filenames."""
+    return name.lower() in LOCKFILE_NAMES
 
 
 def is_python_setup_manifest(root, relative_path):
@@ -91,6 +104,7 @@ def inventory(root=ROOT):
         if is_dependency_manifest(path.name)
         or (path.name.lower() == 'setup.py' and is_python_setup_manifest(root, p))
     ]
+    lockfiles = [p for p, path in pure_paths if is_dependency_lockfile(path.name)]
     licenses = [p for p, path in pure_paths if is_license_file(path.name)]
     notices = [p for p, path in pure_paths if is_notice_file(path.name)]
     root_licenses = [p for p, path in pure_paths if path.parent == pathlib.PurePosixPath('.') and is_license_file(path.name)]
@@ -98,6 +112,7 @@ def inventory(root=ROOT):
         'tracked_file_count': len(paths),
         'extensions': dict(sorted(counts.items())),
         'dependency_manifests': manifests,
+        'dependency_lockfiles': lockfiles,
         'license_files': licenses,
         'notice_files': notices,
         'root_license_present': bool(root_licenses),
