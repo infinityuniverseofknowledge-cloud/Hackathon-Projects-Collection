@@ -1,4 +1,4 @@
-import sys, os
+import sys, os, unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from logic import calc_emissions, calc_score, validate, recommend
 
@@ -42,3 +42,22 @@ def test_invalid_waste_types_do_not_raise():
 def test_huge_integers_are_rejected_without_crashing():
     assert validate({"electricity_kwh": 10**400})
     assert validate({"electricity_kwh": 1, "household_size": 10**400})
+
+
+# Keep the existing lightweight function cases discoverable by unittest.
+class TestEcoGenesisFunctionCases(unittest.TestCase):
+    pass
+
+
+def _as_unittest_case(function):
+    def run_case(self):
+        function()
+    run_case.__name__ = function.__name__
+    return run_case
+
+
+for _name, _function in list(globals().items()):
+    if _name.startswith("test_") and callable(_function):
+        setattr(TestEcoGenesisFunctionCases, _name, _as_unittest_case(_function))
+
+del _name, _function
