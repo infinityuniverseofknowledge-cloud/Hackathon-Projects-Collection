@@ -230,6 +230,8 @@ input,select,textarea{-webkit-user-select:text;user-select:text}
   <button class="tbtn wr" onclick="saveRoom()">&#128190; Salvar</button>
   <button class="tbtn wr" onclick="loadRoom()">&#128194; Carregar</button>
   <button class="tbtn wr" onclick="exportRoom()">&#128229; Exportar</button>
+  <button class="tbtn wr" onclick="document.getElementById('roomImportFile').click()">&#128194; Importar JSON</button>
+  <input id="roomImportFile" type="file" accept="application/json,.json" hidden onchange="importRoomFile(event)">
   <div class="sep"></div>
   <button class="tbtn" onclick="resetView()">&#8635; Reset</button>
 </div>
@@ -2222,6 +2224,20 @@ function pickObject(){
 }
 
 /* ============== Properties panel ============== */
+function escapeHTMLAttribute(value){
+  var text=String(value),escaped='';
+  for(var i=0;i<text.length;i++){
+    var ch=text[i];
+    if(ch==='&')escaped+='&amp;';
+    else if(ch==='"')escaped+='&quot;';
+    else if(ch==='<')escaped+='&lt;';
+    else if(ch==='>')escaped+='&gt;';
+    else if(ch==="'")escaped+='&#39;';
+    else escaped+=ch;
+  }
+  return escaped;
+}
+
 function refreshProps(){
   var body = $('propsBody');
   if(!body) return;
@@ -2235,7 +2251,7 @@ function refreshProps(){
   var zMax = (APP.roomD/2 - 0.3).toFixed(1);
 
   var html = '';
-  html += '<div class="field"><label>Nome</label><input type="text" id="pName" value="' + (d.name||'Objeto') + '"></div>';
+  html += '<div class="field"><label>Nome</label><input type="text" id="pName" value="' + escapeHTMLAttribute(d.name||'Objeto') + '"></div>';
   html += '<div class="field"><label>Cor</label><input type="color" id="pColor" value="' + (d.color||'#ffffff') + '"></div>';
   html += '<div class="field"><label>Posição X</label><input type="range" id="pX" min="-' + xMax + '" max="' + xMax + '" step="0.05" value="' + o.position.x.toFixed(2) + '"></div>';
   html += '<div class="field"><label>Posição Z</label><input type="range" id="pZ" min="-' + zMax + '" max="' + zMax + '" step="0.05" value="' + o.position.z.toFixed(2) + '"></div>';
@@ -2668,6 +2684,51 @@ function exportRoom(){
   }catch(e){ showToast('Erro ao exportar'); }
 }
 
+function importRoomFile(event){
+  var input=event&&event.target;
+  if(!input||!input.files)return;
+  input._roomImportGeneration=(input._roomImportGeneration||0)+1;
+  var generation=input._roomImportGeneration;
+  if(!input.files.length)return;
+  var file=input.files[0];
+  var maxBytes=2*1024*1024;
+  function isCurrent(){return input._roomImportGeneration===generation;}
+  function resetInput(){if(isCurrent())input.value='';}
+  if(!file||typeof file.size!=='number'||!isFinite(file.size)||Math.floor(file.size)!==file.size||file.size<0||file.size>maxBytes){
+    showToast('Arquivo inválido ou acima de 2 MB');
+    resetInput();
+    return;
+  }
+  if(typeof FileReader==='undefined'){
+    showToast('Leitura de arquivos indisponível');
+    resetInput();
+    return;
+  }
+  var reader=new FileReader();
+  reader.onload=function(){
+    if(!isCurrent())return;
+    try{
+      if(typeof reader.result!=='string'||reader.result.length>maxBytes)throw new Error('Import file too large');
+      applyRoomData(JSON.parse(reader.result));
+      showToast('Importado');
+    }catch(error){
+      showToast('Erro ao importar JSON');
+    }
+    resetInput();
+  };
+  reader.onerror=function(){
+    if(!isCurrent())return;
+    showToast('Erro ao ler arquivo');
+    resetInput();
+  };
+  try{reader.readAsText(file);}
+  catch(error){
+    if(!isCurrent())return;
+    showToast('Erro ao ler arquivo');
+    resetInput();
+  }
+}
+
 function clearRoomSilent(){
   for(var i=APP.objects.length-1;i>=0;i--){
     objectsGroup.remove(APP.objects[i]);
@@ -2677,33 +2738,121 @@ function clearRoomSilent(){
   APP.selected = null;
 }
 
-function applyRoomData(data){
-  clearRoomSilent();
-  if(data.roomW) APP.roomW = data.roomW;
-  if(data.roomD) APP.roomD = data.roomD;
-  if(data.roomH) APP.roomH = data.roomH;
-  if(data.wallColor) APP.wallColor = data.wallColor;
-  if(data.floorColor) APP.floorColor = data.floorColor;
-  if(data.ceilColor) APP.ceilColor = data.ceilColor;
-  buildRoom();
-  if(data.player){
-    APP.player.pos.set(data.player.x || 0, APP.player.height, data.player.z || 0);
-    APP.player.yaw = data.player.yaw || 0;
-    APP.player.pitch = data.player.pitch || 0;
+function validateRoomData(data){
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid room data');
+  if(data.version!==undefined&&data.version!==1&&data.version!==2)throw new Error('Unsupported room version');
+
+  function number(value,name,min,max){
+    if(typeof value!=='number'||!isFinite(value)||value<min||value>max)throw new Error('Invalid '+name);
+    return value;
   }
-  if(data.objects){
-    data.objects.forEach(function(o){
-      var def = o.def || {name:'Objeto', type:'box', color:'#aaa', w:0.5, h:0.5, d:0.5};
-      var obj = buildObject(def);
-      if(o.pos) obj.position.set(o.pos[0], o.pos[1] || 0, o.pos[2]);
-      if(o.rotY) obj.rotation.y = o.rotY;
-      if(o.scale) obj.scale.set(o.scale, o.scale, o.scale);
-      objectsGroup.add(obj);
-      APP.objects.push(obj);
+  function color(value,name,fallback){
+    if(value===undefined)return fallback;
+    if(typeof value!=='string'||value.length!==7||value.charAt(0)!=='#')throw new Error('Invalid '+name);
+    var hex='0123456789abcdefABCDEF';
+    for(var i=1;i<7;i++)if(hex.indexOf(value.charAt(i))<0)throw new Error('Invalid '+name);
+    return value;
+  }
+
+  var roomW=data.roomW===undefined?APP.roomW:number(data.roomW,'room width',2,100);
+  var roomD=data.roomD===undefined?APP.roomD:number(data.roomD,'room depth',2,100);
+  var roomH=data.roomH===undefined?APP.roomH:number(data.roomH,'room height',2,100);
+  var room={
+    version:2,
+    roomW:roomW,
+    roomD:roomD,
+    roomH:roomH,
+    wallColor:color(data.wallColor,'wall color',APP.wallColor),
+    floorColor:color(data.floorColor,'floor color',APP.floorColor),
+    ceilColor:color(data.ceilColor,'ceiling color',APP.ceilColor),
+    player:null,
+    objects:[]
+  };
+
+  if(data.player!==undefined&&data.player!==null){
+    if(typeof data.player!=='object'||Array.isArray(data.player))throw new Error('Invalid player data');
+    var px=data.player.x===undefined?0:number(data.player.x,'player x',-1000,1000);
+    var pz=data.player.z===undefined?0:number(data.player.z,'player z',-1000,1000);
+    var yaw=data.player.yaw===undefined?0:number(data.player.yaw,'player yaw',-1000000,1000000);
+    var pitch=data.player.pitch===undefined?0:number(data.player.pitch,'player pitch',-1000000,1000000);
+    var playerRadius=APP.player.radius;
+    if(px < -roomW/2+playerRadius-1e-8 || px > roomW/2-playerRadius+1e-8 || pz < -roomD/2+playerRadius-1e-8 || pz > roomD/2-playerRadius+1e-8)throw new Error('Player is outside the room');
+    room.player={x:px,z:pz,yaw:yaw,pitch:Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,pitch))};
+  }
+
+  var sourceObjects=data.objects===undefined?[]:data.objects;
+  if(!Array.isArray(sourceObjects)||sourceObjects.length>256)throw new Error('Invalid object list');
+  room.objects=sourceObjects.map(function(item,index){
+    if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('Invalid object '+index);
+    var sourceDef=item.def;
+    if(sourceDef===undefined||sourceDef===null)sourceDef={name:'Objeto',type:'box',color:'#aaaaaa',w:0.5,h:0.5,d:0.5};
+    if(typeof sourceDef!=='object'||Array.isArray(sourceDef))throw new Error('Invalid object definition '+index);
+    var type=sourceDef.type===undefined?'box':sourceDef.type;
+    if(typeof type!=='string'||!Object.prototype.hasOwnProperty.call(BUILDERS,type))throw new Error('Unknown object type '+index);
+    var name=sourceDef.name===undefined?'Objeto':sourceDef.name;
+    if(typeof name!=='string'||!name.trim()||name.length>80)throw new Error('Invalid object name '+index);
+    for(var nameIndex=0;nameIndex<name.length;nameIndex++){
+      var code=name.charCodeAt(nameIndex);
+      if(code<32||code===127)throw new Error('Invalid object name '+index);
+    }
+    var def={
+      name:name,
+      type:type,
+      color:color(sourceDef.color,'object color','#aaaaaa'),
+      w:number(sourceDef.w===undefined?0.5:sourceDef.w,'object width',0.01,100),
+      h:number(sourceDef.h===undefined?0.5:sourceDef.h,'object height',0.01,100),
+      d:number(sourceDef.d===undefined?0.5:sourceDef.d,'object depth',0.01,100)
+    };
+    var pos=item.pos===undefined?[0,0,0]:item.pos;
+    if(!Array.isArray(pos)||pos.length!==3)throw new Error('Invalid object position '+index);
+    var x=number(pos[0],'object x',-1000,1000);
+    var y=number(pos[1],'object y',-1000,1000);
+    var z=number(pos[2],'object z',-1000,1000);
+    var rotY=item.rotY===undefined?0:number(item.rotY,'object rotation',-1000000,1000000);
+    var scale=item.scale===undefined?1:number(item.scale,'object scale',0.000001,100);
+    var cos=Math.abs(Math.cos(rotY)),sin=Math.abs(Math.sin(rotY));
+    var halfX=(def.w*cos+def.d*sin)*scale/2;
+    var halfZ=(def.d*cos+def.w*sin)*scale/2;
+    if(x-halfX < -roomW/2-1e-8 || x+halfX > roomW/2+1e-8 || z-halfZ < -roomD/2-1e-8 || z+halfZ > roomD/2+1e-8 || y<0 || y+def.h*scale>roomH+1e-8)throw new Error('Object '+index+' is outside the room');
+    return {def:def,pos:[x,y,z],rotY:rotY,scale:scale};
+  });
+  return room;
+}
+
+function applyRoomData(rawData){
+  var data=validateRoomData(rawData);
+  var staged=[];
+  try{
+    data.objects.forEach(function(item){
+      var obj=buildObject(item.def);
+      staged.push(obj);
+      obj.position.set(item.pos[0],item.pos[1],item.pos[2]);
+      obj.rotation.y=item.rotY;
+      obj.scale.set(item.scale,item.scale,item.scale);
     });
+  }catch(error){
+    staged.forEach(function(obj){try{disposeNode(obj);}catch(ignore){}});
+    throw error;
   }
+
+  clearRoomSilent();
+  APP.roomW=data.roomW;
+  APP.roomD=data.roomD;
+  APP.roomH=data.roomH;
+  APP.wallColor=data.wallColor;
+  APP.floorColor=data.floorColor;
+  APP.ceilColor=data.ceilColor;
+  if(data.player){
+    APP.player.pos.set(data.player.x,APP.player.height,data.player.z);
+    APP.player.yaw=data.player.yaw;
+    APP.player.pitch=data.player.pitch;
+  }
+  buildRoom();
+  staged.forEach(function(obj){objectsGroup.add(obj);});
+  APP.objects=staged;
   updateCount();
 }
+
 
 /* ============== Main loop ============== */
 function animate(){
