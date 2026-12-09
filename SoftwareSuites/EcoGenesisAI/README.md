@@ -47,11 +47,14 @@ Depois abra no Chrome: http://localhost:8000
       tests/
         test_logic.py
 
-## Testes (opcional)
+## Testes (desenvolvimento, sem pacotes Python)
 
-    cd EcoGenesisAI
-    pip install pytest
-    pytest tests/ -v
+Da raiz do repositório, sem instalar pacotes:
+
+    python3 -m unittest discover -s SoftwareSuites/EcoGenesisAI/tests -v
+    node --test SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js
+
+O teste Node executa as funções extraídas do HTML em um contexto isolado e compila o bloco JavaScript sem executá-lo; isso não substitui testes em navegador. Os comandos foram verificados com Python 3.14.4 e Node.js 20.19.2.
 
 ## Metodologia
 
