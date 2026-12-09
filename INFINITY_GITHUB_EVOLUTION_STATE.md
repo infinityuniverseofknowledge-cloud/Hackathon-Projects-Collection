@@ -17,16 +17,24 @@
 ## Safety and deferred patches
 - Static warning counts are audit indicators, not proven vulnerabilities. Two code playgrounds execute user-supplied JS without isolation.
 - Both Helix and Voltaic webhooks can acknowledge failed entitlement updates; checkout uses GET. Not production-ready; payment and contract terms require separate review. Some license notices have commercial-use conditions or unresolved scope; no rights are inferred for CSVGuard or all repository contents.
-- Independent review found incorrect FASTQ sequence acceptance, RoomStudio3D imported-room containment gap, and ChessStudio overflow in drafted patches. These changes were excluded pending fixes and tests. CSV and EcoGenesis overflow review findings were fixed and tested.
+- Independent review found incorrect FASTQ sequence acceptance, a RoomStudio3D imported-room containment gap, and ChessStudio overflow in drafted patches. Earlier drafts were excluded pending fixes/tests. Slot `2026-12-09T2` now addresses FEN parsing and the RoomStudio3D JSON import on a dedicated branch stacked on PR #2; see evidence below. FASTQ remains excluded pending its own format tests. CSV and EcoGenesis overflow review findings were fixed and tested.
+
+## Slot 2026-12-09T2 — FEN and RoomStudio3D import
+- Work branch: `evolution/fen-room-import-20261209t2`, created from `evolution/global-20261207` at `35346d851902168c686e881c4e1bc664b98bda21`. No changes to `main` or PRs #1–#3 were made locally.
+- `ChessStudio.html`: FEN parsing now requires six fields; checks rank widths and rejects adjacent empty-count digits, invalid pieces, active color, castling/en-passant metadata, and malformed/unsafe move counters. These are structural checks, not full chess-position legality validation.
+- `RoomStudio3D.html`: added local JSON file import, a 2 MiB limit, stale-FileReader protection, bounded catalog/type and value validation, geometric containment checks, validation before clearing current state, staged object construction with cleanup on builder failure, and HTML-attribute escaping for imported object names.
+- `node tools/test_fen_room_import.js`: 11 offline test groups passed, covering valid/invalid FEN, room validation/application, containment, builder rollback, file-read errors/size/JSON failures, stale-read ordering, and attribute escaping.
+- `git diff --check` passed; `node --check` passed for 7 inline script blocks across both changed HTML files.
+- No browser interaction, UI accessibility, screen-reader, real FileReader/browser, or end-to-end rendering tests were run. External dependencies were not installed. This is not a release-readiness or legal-rights assessment.
 
 ## Tracks and next targets
 1. Security: audit playground isolation and billing webhook retries with test fixtures; no live payments.
 2. UX: audit keyboard/screen-reader behavior and run browser tests.
-3. Engines: correct and independently test the rejected chess and room patches.
+3. Engines: FEN/RoomStudio3D containment fixes implemented and offline-tested in slot `2026-12-09T2`; browser integration remains pending. FASTQ remains deferred.
 4. AI/data: validate the FASTQ parser against real format constraints before reuse.
 5. Science: expand EcoGenesis numeric and calculation boundary tests; avoid clinical claims.
 6. Infrastructure: extend dependency/source-reference inventory and compare duplicates before changing them.
-7. Games/3D: verify import handling and geometric bounds.
+7. Games/3D: structural FEN and bounded RoomStudio3D JSON import are covered offline; browser/file-picker and real rendering validation remain pending.
 8. Docs/tests/distribution: reconcile README, licensing, browser smoke tests and reproducible CI.
 
 ## Commercial status
