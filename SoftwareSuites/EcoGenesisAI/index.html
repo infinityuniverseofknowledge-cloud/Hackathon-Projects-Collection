@@ -1544,15 +1544,15 @@ function validate(inputs){
   fields.forEach(function(f){
     var v = inputs[f[0]];
     if (v === null) return;
-    if (isNaN(v)){ errs.push(f[1] + " must be a number"); return; }
+    if (typeof v !== "number" || !Number.isFinite(v)){ errs.push(f[1] + " must be a finite number"); return; }
     if (v < 0) errs.push(f[1] + " cannot be negative");
   });
-  if (inputs.waste_kg !== null && inputs.waste_diverted_kg !== null &&
+  if (Number.isFinite(inputs.waste_kg) && Number.isFinite(inputs.waste_diverted_kg) &&
       inputs.waste_diverted_kg > inputs.waste_kg){
     errs.push("Diverted waste cannot exceed total waste");
   }
-  if (inputs.household_size < 1 || inputs.household_size > 20){
-    errs.push("Household size must be 1-20");
+  if (!Number.isInteger(inputs.household_size) || inputs.household_size < 1 || inputs.household_size > 20){
+    errs.push("Household size must be a whole number from 1-20");
   }
   var hasData = fields.some(function(f){ return inputs[f[0]] !== null; });
   if (!hasData && !errs.length) errs.push("Enter at least one value");
@@ -1700,9 +1700,11 @@ function checkAchievements(){
 // ============================================================================
 function readNum(id){
   var el = $(id);
-  if (!el || el.value === "") return null;
-  var v = parseFloat(el.value);
-  return isFinite(v) ? v : NaN;
+  if (!el) return null;
+  var raw = el.value;
+  if (raw === "" || (typeof raw === "string" && raw.trim() === "")) return null;
+  var v = Number(raw);
+  return Number.isFinite(v) ? v : NaN;
 }
 
 function calculate(){
@@ -1712,7 +1714,7 @@ function calculate(){
     waste_kg: readNum("inWaste"),
     waste_diverted_kg: readNum("inDiverted"),
     transport_km: readNum("inTransport"),
-    household_size: parseInt($("inHousehold").value, 10) || 1
+    household_size: Number($("inHousehold").value)
   };
   var errs = validate(inputs);
   var el = $("errors");
