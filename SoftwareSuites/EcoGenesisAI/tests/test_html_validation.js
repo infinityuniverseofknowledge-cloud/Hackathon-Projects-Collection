@@ -18,10 +18,15 @@ function extractFunction(name, nextFunction) {
   return html.slice(start, end).trim();
 }
 
+const factorsSource = html.match(/var FACTORS = \{[\s\S]*?\n\};/);
+assert.ok(factorsSource, "missing emission factors in EcoGenesis HTML");
 const validateSource = extractFunction("validate", "calcEmissions");
+const calcEmissionsSource = extractFunction("calcEmissions", "calcScore");
 const readNumSource = extractFunction("readNum", "calculate");
 const calculateSource = extractFunction("calculate", "clearForm");
-const validate = vm.runInNewContext(`${validateSource}\nvalidate`);
+const validate = vm.runInNewContext(
+  `${factorsSource[0]}\n${validateSource}\n${calcEmissionsSource}\nvalidate`,
+);
 
 function validInputs() {
   return {
@@ -42,6 +47,46 @@ test("HTML validator accepts finite values and household boundaries", () => {
   for (const household_size of [1, 20]) {
     assert.deepEqual(errorsFor({ ...validInputs(), household_size }), []);
   }
+});
+
+test("HTML validator rejects finite measurements whose combined emissions overflow", () => {
+  const huge = Number.MAX_VALUE;
+  const overflowing = {
+    electricity_kwh: huge,
+    water_liters: huge,
+    waste_kg: huge,
+    waste_diverted_kg: 0,
+    transport_km: huge,
+    household_size: 1,
+  };
+  assert.ok(errorsFor(overflowing).some((error) => error.includes("supported numeric range")));
+  assert.deepEqual(errorsFor({ ...validInputs(), electricity_kwh: huge }), []);
+});
+
+test("calculate displays aggregate overflow and leaves assessment state untouched", () => {
+  const huge = String(Number.MAX_VALUE);
+  const elements = {
+    inEnergy: { value: huge },
+    inWater: { value: huge },
+    inWaste: { value: huge },
+    inDiverted: { value: "0" },
+    inTransport: { value: huge },
+    inHousehold: { value: "1" },
+    errors: { innerHTML: "", style: {} },
+  };
+  const state = { inputs: null, emissions: null, score: null, recommendations: [], history: [] };
+  const calculate = vm.runInNewContext(
+    `${factorsSource[0]}\n${readNumSource}\n${validateSource}\n${calcEmissionsSource}\n${calculateSource}\ncalculate`,
+    { $: (id) => elements[id], state, esc: (value) => value, playSound: () => {} },
+  );
+
+  calculate();
+
+  assert.equal(elements.errors.style.display, "block");
+  assert.match(elements.errors.innerHTML, /supported numeric range/);
+  assert.equal(state.inputs, null);
+  assert.equal(state.emissions, null);
+  assert.equal(state.history.length, 0);
 });
 
 test("HTML validator rejects non-finite, nonnumeric, and negative measurements", () => {

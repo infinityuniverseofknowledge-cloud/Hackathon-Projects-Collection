@@ -44,6 +44,21 @@ def test_huge_integers_are_rejected_without_crashing():
     assert validate({"electricity_kwh": 1, "household_size": 10**400})
 
 
+def test_finite_inputs_that_overflow_combined_emissions_are_rejected():
+    import sys
+    huge = sys.float_info.max
+    inputs = {
+        "electricity_kwh": huge,
+        "water_liters": huge,
+        "waste_kg": huge,
+        "waste_diverted_kg": 0,
+        "transport_km": huge,
+        "household_size": 1,
+    }
+    assert any("supported numeric range" in e for e in validate(inputs))
+    assert validate({"electricity_kwh": huge}) == []
+
+
 # Keep the existing lightweight function cases discoverable by unittest.
 class TestEcoGenesisFunctionCases(unittest.TestCase):
     pass
