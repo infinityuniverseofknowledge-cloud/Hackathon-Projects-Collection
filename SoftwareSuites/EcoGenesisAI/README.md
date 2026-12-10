@@ -54,7 +54,7 @@ Da raiz do repositório, sem instalar pacotes:
     python3 -m unittest discover -s SoftwareSuites/EcoGenesisAI/tests -v
     node --test SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js
 
-O teste Node executa as funções extraídas do HTML em um contexto isolado e compila o bloco JavaScript sem executá-lo; isso não substitui testes em navegador. Os comandos foram verificados com Python 3.14.4 e Node.js 20.19.2.
+O teste Node executa funções extraídas do HTML em contexto isolado, usa os fatores reais do arquivo e verifica o bloqueio do overflow no fluxo de `calculate()` com elementos simulados; também compila o bloco JavaScript sem executá-lo. Não testa DOM nem substitui testes em navegador. Os comandos foram verificados com Python 3.14.4 e Node.js 20.19.2.
 
 ## Metodologia
 

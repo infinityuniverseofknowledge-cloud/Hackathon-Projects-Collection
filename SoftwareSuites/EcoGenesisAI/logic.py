@@ -61,6 +61,11 @@ def validate(inputs):
         errs.append("Household size must be a whole number from 1-20")
     if not any(inputs.get(k) is not None for k, _ in fields) and not errs:
         errs.append("Enter at least one value")
+    if not errs and valid_numbers:
+        emissions = calc_emissions(valid_numbers)
+        if (not _finite(emissions["total"]) or
+                any(not _finite(value) for value in emissions["by_source"].values())):
+            errs.append("Calculated emissions exceed the supported numeric range")
     return errs
 
 def recommend(inputs, score_result):
