@@ -42,10 +42,12 @@ Depois abra no Chrome: http://localhost:8000
       index.html                ← APP PRINCIPAL
       README.md
       logic.py                  ← espelho Python para testes
+      compare_remote_file.py    ← utilitário de comparação remota read-only
       data/
         emission_factors.json
       tests/
         test_logic.py
+        test_compare_remote_file.py
 
 ## Testes (desenvolvimento, sem pacotes Python)
 
@@ -55,6 +57,19 @@ Da raiz do repositório, sem instalar pacotes:
     node --test SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js
 
 O teste Node executa funções extraídas do HTML em contexto isolado, usa os fatores reais do arquivo e verifica o bloqueio do overflow no fluxo de `calculate()` com elementos simulados; também compila o bloco JavaScript sem executá-lo. Não testa DOM nem substitui testes em navegador. Os comandos foram verificados com Python 3.14.4 e Node.js 20.19.2.
+
+## Comparação remota do HTML (desenvolvimento)
+
+Para comparar uma cópia local com o arquivo na branch/commit indicado do GitHub, use o utilitário read-only:
+
+    python3 SoftwareSuites/EcoGenesisAI/compare_remote_file.py \
+      --local SoftwareSuites/EcoGenesisAI/index.html \
+      --owner infinityuniverseofknowledge-cloud \
+      --repo Hackathon-Projects-Collection \
+      --ref 'reconcile/ecogenesis-artifact-paths-20261209' \
+      --path SoftwareSuites/EcoGenesisAI/index.html
+
+`MATCH` retorna código 0; `MISMATCH`, 1; falha de API/validação, 2. O utilitário usa a API pública de conteúdo do GitHub sem credenciais e compara bytes e Git blob SHA; não altera o repositório. Ele não confirma que uma hospedagem implantou ou serve esse arquivo. A ferramenta é separada do HTML: o app continua sem chamadas de rede.
 
 ## Metodologia
 
