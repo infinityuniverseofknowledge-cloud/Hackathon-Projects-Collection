@@ -42,6 +42,27 @@ test('dataflow supports concat, comparisons and state reads after writes', () =>
   const r = runGraph(g); assert.equal(r.ok, true); assert.equal(r.outputs.out, 'hello world'); assert.equal(r.state.greeting, 'hello world');
 });
 
+test('compare rejects missing operands and treats JSON object key order as irrelevant', () => {
+  const missing = { version: 1, nodes: [
+    { id: 'a', type: 'input', config: {} }, { id: 'b', type: 'input', config: {} },
+    { id: 'cmp', type: 'compare', config: { op: 'eq' } }
+  ], edges: [{ from: 'a', to: 'cmp', toPort: 'a' }, { from: 'b', to: 'cmp', toPort: 'b' }] };
+  const absent = runGraph(missing);
+  assert.equal(absent.ok, false);
+  assert.match(absent.error, /dois valores definidos/);
+
+  const objects = { version: 1, nodes: [
+    { id: 'a', type: 'constant', config: { value: { first: 1, second: [2, 3] } } },
+    { id: 'b', type: 'constant', config: { value: { second: [2, 3], first: 1 } } },
+    { id: 'cmp', type: 'compare', config: { op: 'eq' } },
+    { id: 'out', type: 'output', config: {} }
+  ], edges: [
+    { from: 'a', to: 'cmp', toPort: 'a' }, { from: 'b', to: 'cmp', toPort: 'b' },
+    { from: 'cmp', to: 'out', toPort: 'value' }
+  ] };
+  assert.equal(runGraph(objects).outputs.out, true);
+});
+
 test('blocks unsafe state keys and malformed imported JSON', () => {
   const g = { version: 1, nodes: [{ id: 'w', type: 'state.write', config: { key: '__proto__', value: 1 } }], edges: [] };
   const r = runGraph(g); assert.equal(r.ok, false); assert.match(r.error, /Chave de estado/);

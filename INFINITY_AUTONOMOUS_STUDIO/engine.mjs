@@ -16,6 +16,14 @@ export class GraphError extends Error {
 }
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const clone = value => JSON.parse(JSON.stringify(value));
+function equalJson(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, i) => equalJson(value, b[i]));
+  const aKeys = Object.keys(a).sort(), bKeys = Object.keys(b).sort();
+  return aKeys.length === bKeys.length && aKeys.every((key, i) => key === bKeys[i] && equalJson(a[key], b[key]));
+}
 
 export function validateGraph(graph) {
   if (!isObject(graph) || graph.version !== ENGINE_VERSION || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges))
@@ -97,8 +105,9 @@ export function runGraph(graph, { inputs = {}, initialState = {} } = {}) {
         case 'concat': { const a = read(node, 'a'), b = read(node, 'b'); if (a === undefined || b === undefined) throw new Error('Concatenar exige valores a e b.'); value = `${a}${b}`; break; }
         case 'compare': {
           const a = read(node, 'a'), b = read(node, 'b');
+          if (a === undefined || b === undefined) throw new Error('Compare exige dois valores definidos.');
           if (!['eq', 'gt', 'gte'].includes(c.op ?? 'eq')) throw new Error('Operador compare deve ser eq, gt ou gte.');
-          value = (c.op ?? 'eq') === 'eq' ? JSON.stringify(a) === JSON.stringify(b) : (c.op === 'gt' ? a > b : a >= b); break;
+          value = (c.op ?? 'eq') === 'eq' ? equalJson(a, b) : (c.op === 'gt' ? a > b : a >= b); break;
         }
         case 'state.read': value = Object.hasOwn(state, c.key ?? '') ? state[c.key ?? ''] : null; break;
         case 'state.write': {
