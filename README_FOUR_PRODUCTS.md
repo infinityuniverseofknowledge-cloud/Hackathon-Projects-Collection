@@ -1,10 +1,24 @@
-# Infinity Four Products — versão experimental
+# Infinity Four Products — estado experimental
 
-Quatro aplicações independentes em HTML, CSS e JavaScript, preparadas para hospedagem estática. Este pacote é incompleto face ao escopo original e não é um lançamento comercial.
+**Este repositório não contém um pacote executável de quatro produtos nem um ZIP validado.** No commit auditado, dois produtos estão ausentes, um está incompleto e somente o motor do Autonomous Studio tem testes reproduzíveis nesta branch.
 
-- [Polyglot Lab](INFINITY_POLYGLOT_LAB/index.html): transformações JSON e benchmark local; por segurança, execução arbitrária de JavaScript foi desativada, assim como Python, SQL e Rust não estão implementados.
-- [Quantum Science](INFINITY_QUANTUM_SCIENCE/index.html): quatro modelos quânticos ideais simulados classicamente, amostragem com semente e exportação. Não é computador quântico. Não contém todos os módulos científicos pedidos.
-- [Data Intelligence](INFINITY_DATA_INTELLIGENCE/index.html): importação e perfil CSV/JSON, duplicatas, Pearson, transformações e exportação local. Sem Python, SQL ou Rust.
-- [Autonomous Studio](INFINITY_AUTONOMOUS_STUDIO/index.html): editor e motor de fluxo determinístico com rastreamento, estado, JSON e testes. Sem Python, SQL ou Rust.
+| Produto | O que existe nesta branch | Situação verificável |
+|---|---|---|
+| Polyglot Lab | Nenhum arquivo | Diretório e runner ausentes; execução de Python, SQL e Rust não está disponível. |
+| Quantum Science | Nenhum arquivo | Diretório e testes ausentes; os quatro modelos anunciados não podem ser inspecionados nesta branch. |
+| Data Intelligence | `README.md` e `app.js` | Incompleto e não executável: faltam `index.html`, `engine.js` (referenciado por `window.IUKEngine`) e `test.js`. |
+| Autonomous Studio | HTML, CSS, app, motor e testes | A suíte do motor passa 8 testes; sintaxe validada. Não foi feito teste de interface em navegador. |
 
-Leia os READMEs de cada produto para uso e limitações. Para servir localmente, execute `python3 -m http.server` nesta pasta e visite o endereço local; abrir alguns produtos via arquivo local pode falhar devido a módulos ES. Nenhum projeto foi publicado por este pacote.
+O Polyglot não executa JavaScript arbitrário; os motores Python/SQL/Rust não estão implementados. O Quantum Science, seus modelos e limites não foram validados neste snapshot. Não trate a descrição anterior nem um pacote externo não reconciliado como evidência de que esses produtos existem aqui.
+
+## Reproduzir o que foi validado
+
+Com Node.js 20 ou compatível, na pasta `INFINITY_AUTONOMOUS_STUDIO`:
+
+```sh
+node --test tests/engine.test.mjs
+node --check app.mjs
+node --check engine.mjs
+```
+
+Consulte [`EVIDENCIAS.md`](EVIDENCIAS.md) e [`FOUR_PRODUCTS_RECONCILIATION.md`](FOUR_PRODUCTS_RECONCILIATION.md) para escopo, hashes e limitações. Esta documentação não é anúncio de lançamento nem licença de distribuição. Não há publicação comercial autorizada por este pacote.
