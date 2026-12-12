@@ -9,11 +9,11 @@ Data da verificação: 2026-12-12. Repositório: `infinityuniverseofknowledge-cl
 - Na árvore original, os únicos arquivos de Data Intelligence são `README.md` e `app.js`; os caminhos referidos pelo app/README (`index.html`, `engine.js`, `test.js`) não existem.
 - Polyglot Lab e Quantum Science não têm diretórios nem arquivos na árvore do branch. Autonomous Studio contém editor, motor, relatório e uma suíte `node:test`.
 - A árvore raiz não contém `LICENSE`, `COPYING` ou `NOTICE`. O README de Data Intelligence afirma que a autorização/licença de distribuição do código original está pendente. Nenhuma licença comercial é presumida.
-- Não encontrei release/asset com nome Four Products ou desses produtos; entre os branches correspondentes estão o original e esta proposta. A auditoria inicial não encontrou PR no branch original; depois foi aberto o PR #7 em rascunho, com base no branch experimental. `main` segue em `62facd2`; nenhum merge ocorreu.
+- O único `.zip` encontrado nas árvores de `main` e do branch experimental é `SoftwareSuites/helix-pro.zip` (46.811 bytes; Git blob `2b58fb4ca8773ef623658c2977d8b5d6ba1bf8c1`; SHA-256 `44318bc2a1dbfbf18a6620949db26961c2518710f093fbdf2dfb1617be1904d7`). O arquivo íntegro contém 95 entradas e seu README o identifica como HELIX PRO, um workbench bioinformático Next.js com Stripe/Supabase; não é o pacote Four Products. Inspecionei apenas metadados, nomes e README; não executei o conteúdo. Não encontrei release/asset correspondente nem outro branch Four Products. A auditoria inicial não encontrou PR no branch original; depois foi aberto o PR #7 em rascunho contra ele. `main` segue em `62facd2`; nenhum merge ocorreu.
 
 ## Identidade dos arquivos comparados
 
-Hashes Git de blob verificados diretamente na árvore-base e na proposta remota `evolution/four-products-reconciliation-20261212` (HEAD `137f7e6`):
+Hashes Git de blob verificados na árvore-base e no branch remoto da proposta; os blobs de código/testes continuam iguais após os commits apenas documentais:
 
 | Arquivo | Base `8c00ca5` | Proposta |
 |---|---|---|
@@ -26,7 +26,7 @@ Hashes Git de blob verificados diretamente na árvore-base e na proposta remota 
 
 No motor do Autonomous Studio, `compare(eq)` tratava dois valores `undefined` como iguais e comparava objetos por `JSON.stringify`, fazendo a igualdade depender da ordem das chaves. A correção exige operandos definidos e compara valores JSON recursivamente, sem depender da ordem de propriedades. Um novo teste cobre ambos os casos.
 
-Validação executada na proposta remota `137f7e6`, Node.js v20.19.2: 8/8 testes `node:test`; `node --check` para `app.mjs` e `engine.mjs` passou. Não foi executado teste visual no navegador nem CI.
+Validação executada no commit de código/testes `137f7e6` (sem mudanças nesses blobs nos commits documentais seguintes), Node.js v20.19.2: 8/8 testes `node:test`; `node --check` para `app.mjs` e `engine.mjs` passou. Não foi executado teste visual no navegador nem CI.
 
 ## Limite e próximo bloqueio
 
