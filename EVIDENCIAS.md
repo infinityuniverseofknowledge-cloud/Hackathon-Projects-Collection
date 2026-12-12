@@ -1,10 +1,19 @@
-# Comandos de reprodução
+# Evidências reproduzíveis deste branch
+
+Commit-base auditado: `8c00ca5d36a3ad334782fc35f4e08b0e071b46d5` (Node.js `v20.19.2`).
+
+## Executado nesta cópia isolada
 
 ```sh
-(cd INFINITY_POLYGLOT_LAB && python3 tests/run-tests.py)
-(cd INFINITY_QUANTUM_SCIENCE && node --test tests/test_core.js)
-(cd INFINITY_DATA_INTELLIGENCE && node --test test.js)
-(cd INFINITY_AUTONOMOUS_STUDIO && node --test tests/engine.test.mjs)
+node --test INFINITY_AUTONOMOUS_STUDIO/tests/engine.test.mjs
+node --check INFINITY_AUTONOMOUS_STUDIO/app.mjs
+node --check INFINITY_AUTONOMOUS_STUDIO/engine.mjs
 ```
 
-Executados em Node 20.19.2; total 30 testes passaram, mais verificações do runner desativado e renderização Chromium do Polyglot. Os testes exploratórios dos outros produtos não são parte de uma suíte de UI reproduzível incluída; ver RELATORIO_QUALIDADE.md.
+Resultado após a correção de `compare`: **8 testes, 8 aprovados, 0 falhas**; os dois comandos `node --check` também passaram. O teste novo confirma que operandos ausentes não são considerados iguais e que objetos JSON equivalentes não dependem da ordem das chaves.
+
+## Alegações anteriores ainda não reproduzíveis
+
+A contagem anterior de 30 testes e as verificações de runner/Chromium não podem ser reconciliadas com o conteúdo deste branch. Os diretórios e scripts de teste de Polyglot Lab, Quantum Science e Data Intelligence não estão presentes; o comando histórico de Autonomous Studio reproduz apenas a suíte acima. Não inferir que 30 testes foram reproduzidos por este snapshot.
+
+O teste executado cobre o motor, não a UI em navegador, integração entre produtos, Polyglot, Quantum Science, Python/SQL/Rust, CI multiplataforma, ZIP, licenças comerciais ou publicação.
