@@ -5,15 +5,15 @@ Data da verificação: 2026-12-12. Repositório: `infinityuniverseofknowledge-cl
 ## Histórico e árvore remota
 
 - Branch original: `evolution/four-products-experimental-20261212`, HEAD `8c00ca5d36a3ad334782fc35f4e08b0e071b46d5`.
-- `main`/merge-base observado: `62facd2eb0ff05c315dcc4262c63b49e0f1b1367`; a comparação remota mostrou 12 commits à frente, 0 atrás e 12 arquivos adicionados. Os dez commits finais têm mensagens genéricas “Add experimental file 1–10”.
+- `main`/merge-base: `62facd2eb0ff05c315dcc4262c63b49e0f1b1367`; a comparação mostra 12 commits à frente, 0 atrás e 12 arquivos adicionados. Os dez commits “Add experimental file 1–10” (03:11:48–03:12:30 UTC) adicionam, um por commit: evidências, README/relatório/motor/index/package/estilo/testes do Studio e README/app do Data Intelligence. Os outros dois commits adicionam o README geral e `app.mjs` do Studio. Nenhum deles cria Polyglot ou Quantum.
 - Na árvore original, os únicos arquivos de Data Intelligence são `README.md` e `app.js`; os caminhos referidos pelo app/README (`index.html`, `engine.js`, `test.js`) não existem.
 - Polyglot Lab e Quantum Science não têm diretórios nem arquivos na árvore do branch. Autonomous Studio contém editor, motor, relatório e uma suíte `node:test`.
 - A árvore raiz não contém `LICENSE`, `COPYING` ou `NOTICE`. O README de Data Intelligence afirma que a autorização/licença de distribuição do código original está pendente. Nenhuma licença comercial é presumida.
-- A consulta ao GitHub não encontrou PR associado ao branch original Four Products no momento da auditoria. `main` não foi alterada nem mesclada.
+- Não encontrei release/asset com nome Four Products ou desses produtos; entre os branches correspondentes estão o original e esta proposta. A auditoria inicial não encontrou PR no branch original; depois foi aberto o PR #7 em rascunho, com base no branch experimental. `main` segue em `62facd2`; nenhum merge ocorreu.
 
 ## Identidade dos arquivos comparados
 
-Hashes Git de blob, obtidos da árvore-base e da proposta local, antes do commit:
+Hashes Git de blob verificados diretamente na árvore-base e na proposta remota `evolution/four-products-reconciliation-20261212` (HEAD `137f7e6`):
 
 | Arquivo | Base `8c00ca5` | Proposta |
 |---|---|---|
@@ -26,7 +26,7 @@ Hashes Git de blob, obtidos da árvore-base e da proposta local, antes do commit
 
 No motor do Autonomous Studio, `compare(eq)` tratava dois valores `undefined` como iguais e comparava objetos por `JSON.stringify`, fazendo a igualdade depender da ordem das chaves. A correção exige operandos definidos e compara valores JSON recursivamente, sem depender da ordem de propriedades. Um novo teste cobre ambos os casos.
 
-Validação da cópia pinada ao commit-base, Node.js v20.19.2: 8/8 testes `node:test`; `node --check` para `app.mjs` e `engine.mjs` também passou. Não foi executado teste visual no navegador.
+Validação executada na proposta remota `137f7e6`, Node.js v20.19.2: 8/8 testes `node:test`; `node --check` para `app.mjs` e `engine.mjs` passou. Não foi executado teste visual no navegador nem CI.
 
 ## Limite e próximo bloqueio
 
