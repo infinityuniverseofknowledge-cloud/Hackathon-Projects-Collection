@@ -104,6 +104,86 @@ class InventoryTests(unittest.TestCase):
                 script.write_text('from setuptools import setup\nsetup(name="sample", install_requires=[])\n')
                 self.assertEqual(inventory(root)['dependency_manifests'], ['setup.py'])
 
+    def test_cargo_license_metadata_reads_only_package_sections_and_tracked_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            workspace = root / 'workspace'
+            crate = workspace / 'crate'
+            crate.mkdir(parents=True)
+            (workspace / 'Cargo.toml').write_text(
+                '[workspace.package]\nlicense = "MIT OR Apache-2.0" # expression\n'
+                'license-file = "WORKSPACE_LICENSE.txt"\n'
+                '[workspace.dependencies]\nlicense = "ignored"\n', encoding='utf-8'
+            )
+            workspace_license = workspace / 'WORKSPACE_LICENSE.txt'
+            workspace_license.write_text('Existing but not tracked.\n', encoding='utf-8')
+            (crate / 'Cargo.toml').write_text(
+                '[package]\nlicense = \'MIT\'\nlicense-file = "licenses/LICENSE-MIT.txt"\n'
+                '[dependencies.example]\nlicense = "ignored"\nlicense.workspace = true\n', encoding='utf-8'
+            )
+            license_file = crate / 'licenses' / 'LICENSE-MIT.txt'
+            license_file.parent.mkdir()
+            license_file.write_text('Fixture only; not legal text.\n', encoding='utf-8')
+            tracked = [
+                'workspace/Cargo.toml',
+                'workspace/crate/Cargo.toml',
+                'workspace/crate/licenses/LICENSE-MIT.txt',
+            ]
+            with patch('tools.inventory.subprocess.check_output', return_value=('\0'.join(tracked) + '\0').encode()):
+                result = inventory(root)
+
+        self.assertEqual(result['cargo_license_metadata'], [
+            {
+                'manifest': 'workspace/Cargo.toml', 'section': 'workspace.package',
+                'license': 'MIT OR Apache-2.0', 'license_file': 'WORKSPACE_LICENSE.txt',
+                'license_file_path': 'workspace/WORKSPACE_LICENSE.txt', 'license_file_tracked': False,
+            },
+            {
+                'manifest': 'workspace/crate/Cargo.toml', 'section': 'package',
+                'license': 'MIT', 'license_file': 'licenses/LICENSE-MIT.txt',
+                'license_file_path': 'workspace/crate/licenses/LICENSE-MIT.txt',
+                'license_file_tracked': True,
+            },
+        ])
+
+    def test_cargo_license_file_refuses_paths_outside_repository_and_skips_inheritance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            crate = root / 'crate'
+            crate.mkdir()
+            (crate / 'Cargo.toml').write_text(
+                '[package]\nlicense.workspace = true\nlicense-file = "../../outside/LICENSE.txt"\n'
+                '[[bin]]\nname = "example"\nlicense = "should-not-inherit"\n', encoding='utf-8'
+            )
+            with patch('tools.inventory.subprocess.check_output', return_value=b'crate/Cargo.toml\0'):
+                result = inventory(root)
+
+        self.assertEqual(result['cargo_license_metadata'], [{
+            'manifest': 'crate/Cargo.toml', 'section': 'package',
+            'workspace_inheritance': ['license'],
+            'license_file': '../../outside/LICENSE.txt',
+            'license_file_path': None, 'license_file_tracked': False,
+        }])
+
+    def test_cargo_manifest_symlink_outside_root_is_not_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = pathlib.Path(directory)
+            root = base / 'repo'
+            manifest_dir = root / 'crate'
+            manifest_dir.mkdir(parents=True)
+            outside_manifest = base / 'outside-Cargo.toml'
+            outside_manifest.write_text('[package]\nlicense = "MIT"\n', encoding='utf-8')
+            linked_manifest = manifest_dir / 'Cargo.toml'
+            try:
+                linked_manifest.symlink_to(outside_manifest)
+            except OSError as error:
+                self.skipTest(f'symlinks unavailable: {error}')
+
+            with patch('tools.inventory.subprocess.check_output', return_value=b'crate/Cargo.toml\0'):
+                result = inventory(root)
+
+        self.assertEqual(result['cargo_license_metadata'], [])
+
 
 if __name__ == '__main__':
     unittest.main()

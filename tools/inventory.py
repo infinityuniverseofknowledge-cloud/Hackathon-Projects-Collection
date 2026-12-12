@@ -4,6 +4,8 @@ import ast
 import collections
 import json
 import pathlib
+import posixpath
+import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -93,6 +95,98 @@ def is_notice_file(name):
     )
 
 
+def _cargo_license_file_path(manifest, declared_path):
+    """Resolve a Cargo license-file relative to its manifest without leaving the tree."""
+    if not declared_path or "\x00" in declared_path or "\\" in declared_path:
+        return None
+    candidate = pathlib.PurePosixPath(declared_path)
+    if candidate.is_absolute():
+        return None
+    combined = pathlib.PurePosixPath(manifest).parent / candidate
+    normalized = pathlib.PurePosixPath(posixpath.normpath(combined.as_posix()))
+    if normalized == pathlib.PurePosixPath('.') or '..' in normalized.parts:
+        return None
+    return normalized.as_posix()
+
+
+def cargo_license_metadata(root, tracked_paths):
+    """Report plain Cargo package/workspace license fields from tracked manifests.
+
+    This bounded text scan recognizes single-line, unescaped quoted strings only; it
+    does not parse or validate TOML, resolve inherited fields, or interpret SPDX.
+    """
+    root = pathlib.Path(root)
+    resolved_root = root.resolve()
+    tracked = set(tracked_paths)
+    declarations = []
+    field_pattern = re.compile(
+        r"""^\s*(?P<key>license(?:-file)?)\s*=\s*(?:"(?P<double>[^"\\]*)"|'(?P<single>[^'\\]*)')\s*(?:#.*)?$"""
+    )
+    inheritance_pattern = re.compile(
+        r"""^\s*(?P<key>license(?:-file)?)\.workspace\s*=\s*true\s*(?:#.*)?$"""
+    )
+
+    for relative_path in tracked_paths:
+        manifest = pathlib.PurePosixPath(relative_path)
+        if manifest.name.lower() != 'cargo.toml':
+            continue
+        try:
+            candidate_path = root / relative_path
+            resolved_path = candidate_path.resolve(strict=True)
+            resolved_path.relative_to(resolved_root)
+            if candidate_path.is_symlink() or not resolved_path.is_file():
+                continue
+            source = resolved_path.read_text(encoding='utf-8')
+        except (OSError, UnicodeError, ValueError):
+            continue
+
+        sections = {}
+        section = None
+        for line in source.splitlines():
+            stripped = line.strip()
+            if stripped.startswith('['):
+                if stripped.startswith('[[') or not stripped.endswith(']'):
+                    section = None
+                else:
+                    section = stripped[1:-1].strip()
+                continue
+            if section not in {'package', 'workspace.package'}:
+                continue
+            match = field_pattern.fullmatch(line)
+            if match:
+                value = (
+                    match.group('double')
+                    if match.group('double') is not None
+                    else match.group('single')
+                )
+                sections.setdefault(section, {}).setdefault(match.group('key'), value)
+                continue
+            inherited = inheritance_pattern.fullmatch(line)
+            if inherited and section == 'package':
+                fields = sections.setdefault(section, {})
+                fields.setdefault('workspace_inheritance', set()).add(inherited.group('key'))
+
+        for section_name in ('package', 'workspace.package'):
+            fields = sections.get(section_name)
+            if not fields:
+                continue
+            entry = {'manifest': relative_path, 'section': section_name}
+            if 'license' in fields:
+                entry['license'] = fields['license']
+            if 'license-file' in fields:
+                declared = fields['license-file']
+                resolved = _cargo_license_file_path(relative_path, declared)
+                entry.update({
+                    'license_file': declared,
+                    'license_file_path': resolved,
+                    'license_file_tracked': resolved in tracked if resolved else False,
+                })
+            if fields.get('workspace_inheritance'):
+                entry['workspace_inheritance'] = sorted(fields['workspace_inheritance'])
+            declarations.append(entry)
+    return declarations
+
+
 def inventory(root=ROOT):
     root = pathlib.Path(root)
     raw = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z'])
@@ -107,6 +201,7 @@ def inventory(root=ROOT):
     lockfiles = [p for p, path in pure_paths if is_dependency_lockfile(path.name)]
     licenses = [p for p, path in pure_paths if is_license_file(path.name)]
     notices = [p for p, path in pure_paths if is_notice_file(path.name)]
+    cargo_licenses = cargo_license_metadata(root, paths)
     root_licenses = [p for p, path in pure_paths if path.parent == pathlib.PurePosixPath('.') and is_license_file(path.name)]
     return {
         'tracked_file_count': len(paths),
@@ -115,6 +210,7 @@ def inventory(root=ROOT):
         'dependency_lockfiles': lockfiles,
         'license_files': licenses,
         'notice_files': notices,
+        'cargo_license_metadata': cargo_licenses,
         'root_license_present': bool(root_licenses),
         'tracked_files': paths,
     }
