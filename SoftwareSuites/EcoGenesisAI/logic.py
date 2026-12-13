@@ -1,4 +1,6 @@
 """EcoGenesis AI - Python mirror for tests."""
+import math
+
 FACTORS = {"electricity_kwh": 0.45, "water_liters": 0.0003, "waste_kg": 0.5, "transport_km": 0.192}
 
 def calc_emissions(inputs):
@@ -32,17 +34,31 @@ def calc_score(inputs):
     tw = sum(w for w, _ in parts); acc = sum(w * v for w, v in parts)
     return {"score": round(acc / tw), "coverage": tw, "note": "Partial data" if tw < 1 else None}
 
+def _finite(value):
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
 def validate(inputs):
     errs, fields = [], [("electricity_kwh", "Electricity"), ("water_liters", "Water"), ("waste_kg", "Waste"), ("waste_diverted_kg", "Diverted waste"), ("transport_km", "Transport")]
+    valid_numbers = {}
     for k, label in fields:
         v = inputs.get(k)
         if v is None: continue
-        if not isinstance(v, (int, float)): errs.append(label + " must be a number"); continue
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not _finite(v):
+            errs.append(label + " must be a finite number")
+            continue
+        valid_numbers[k] = v
         if v < 0: errs.append(label + " cannot be negative")
-    if (inputs.get("waste_kg") is not None and inputs.get("waste_diverted_kg") is not None and inputs["waste_diverted_kg"] > inputs["waste_kg"]):
+    waste = valid_numbers.get("waste_kg")
+    diverted = valid_numbers.get("waste_diverted_kg")
+    if waste is not None and diverted is not None and diverted > waste:
         errs.append("Diverted waste cannot exceed total waste")
     hs = inputs.get("household_size", 1)
-    if hs < 1 or hs > 20: errs.append("Household size must be 1-20")
+    if (isinstance(hs, bool) or not isinstance(hs, (int, float)) or
+            not _finite(hs) or hs % 1 != 0 or hs < 1 or hs > 20):
+        errs.append("Household size must be a whole number from 1-20")
     if not any(inputs.get(k) is not None for k, _ in fields) and not errs:
         errs.append("Enter at least one value")
     return errs

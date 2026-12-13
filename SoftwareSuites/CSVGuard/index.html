@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>CSV Claro — verificador local</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f3f6f4; --surface:#fff; --ink:#17231d; --muted:#53665b; --line:#d4dfd8; --accent:#126b46; --accent2:#e4f4eb; --warn:#8a4c00; --danger:#a22828; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    @media (prefers-color-scheme:dark) { :root { --bg:#101813; --surface:#18241d; --ink:#eef6f0; --muted:#b2c4b8; --line:#35463a; --accent:#7cdaa6; --accent2:#233e2e; --warn:#ffc477; --danger:#ff9999; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); }
+    main { max-width:980px; margin:0 auto; padding:clamp(1rem,4vw,2.5rem); }
+    header { margin-bottom:1.5rem; } h1 { font-size:clamp(1.7rem,4vw,2.5rem); margin:0 0 .25rem; letter-spacing:-.03em; } h2 { font-size:1.2rem; margin:.1rem 0 .8rem; } p { margin:.4rem 0; } .sub { color:var(--muted); max-width:70ch; }
+    .panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:1.1rem; margin:1rem 0; box-shadow:0 5px 20px #1933220a; }
+    label { display:block; font-weight:650; margin-bottom:.45rem; } textarea { width:100%; min-height:230px; resize:vertical; border:1px solid var(--line); border-radius:9px; padding:.8rem; background:var(--bg); color:var(--ink); font: .92rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
+    input[type=file] { max-width:100%; color:var(--ink); } button { border:1px solid var(--accent); border-radius:8px; background:var(--accent); color:#fff; padding:.68rem 1rem; font:inherit; font-weight:650; cursor:pointer; } @media(prefers-color-scheme:dark){button{color:#101813}} button.secondary { background:transparent; color:var(--accent); } button:focus-visible,textarea:focus-visible,input:focus-visible { outline:3px solid #2a9d69; outline-offset:2px; }
+    .actions,.fileline { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; margin-top:.8rem; } .fileline { justify-content:space-between; margin-top:0; margin-bottom:.8rem; } .hint,.muted { color:var(--muted); font-size:.92rem; }
+    .notice { border-left:4px solid var(--warn); background:var(--accent2); padding:.75rem .9rem; border-radius:4px; margin-top:.8rem; }
+    #status { min-height:1.5em; color:var(--muted); } .summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:.7rem; margin:.8rem 0 1rem; } .metric { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:.75rem; } .metric strong { display:block; font-size:1.35rem; } .metric span { color:var(--muted); font-size:.9rem; }
+    .table-wrap { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:.94rem; } th,td { text-align:left; vertical-align:top; padding:.65rem; border-bottom:1px solid var(--line); } th { color:var(--muted); } .badge { display:inline-block; border-radius:99px; padding:.08rem .5rem; background:var(--accent2); font-size:.82rem; font-weight:650; } .badge.error { color:var(--danger); } .badge.warning { color:var(--warn); } .badge.review { color:var(--warn); }
+    footer { color:var(--muted); font-size:.88rem; margin-top:1.5rem; } code { font-family:ui-monospace,monospace; } [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CSV Claro</h1>
+    <p class="sub">Verifique a estrutura de um CSV e localize células que merecem revisão por possível injeção de fórmulas. Funciona inteiramente neste navegador; não envia nem salva seus dados.</p>
+  </header>
+  <section class="panel" aria-labelledby="input-heading">
+    <h2 id="input-heading">Analisar arquivo ou texto</h2>
+    <div class="fileline"><label for="file">Abrir arquivo CSV (até 1 MiB)</label><input id="file" type="file" accept=".csv,text/csv"></div>
+    <label for="csv">Ou cole o conteúdo CSV</label>
+    <textarea id="csv" spellcheck="false" aria-describedby="limits"></textarea>
+    <p id="limits" class="hint">Limites: 1 MiB de texto, 20.000 linhas, 200 colunas e 65.536 caracteres por célula. Separador vírgula; aspas CSV padrão.</p>
+    <div class="actions"><button id="analyze" type="button">Verificar CSV</button><button id="sample" class="secondary" type="button">Carregar exemplo</button><button id="clear" class="secondary" type="button">Limpar</button></div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+  <section id="results" class="panel" aria-labelledby="results-heading" hidden>
+    <h2 id="results-heading">Resultado da verificação</h2>
+    <p id="overview" class="muted"></p>
+    <div id="summary" class="summary" aria-label="Resumo"></div>
+    <div class="notice"><strong>Interpretação:</strong> um alerta de fórmula é conservador e pode incluir valores legítimos (por exemplo, números negativos). A ferramenta não corrige nem neutraliza dados.</div>
+    <h2 style="margin-top:1.3rem">Itens para revisar</h2>
+    <p id="issue-count" class="muted"></p>
+    <div class="table-wrap"><table><thead><tr><th scope="col">Tipo</th><th scope="col">Célula</th><th scope="col">Detalhe</th></tr></thead><tbody id="issues"></tbody></table></div>
+    <p id="clean" hidden>Nenhum problema detectado pelas verificações disponíveis.</p>
+  </section>
+  <footer>CSV Claro é uma verificação local limitada, não uma auditoria nem garantia de segurança. Seus resultados dependem do formato e do programa de planilha usado. Revise o arquivo e evite abrir dados não confiáveis em aplicativos sensíveis.</footer>
+</main>
+<script src="csvguard.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

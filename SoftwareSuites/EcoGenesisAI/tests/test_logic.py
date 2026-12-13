@@ -24,3 +24,21 @@ def test_leaks(): assert "leaks" in [r["id"] for r in recommend({"water_liters":
 def test_no_leaks(): assert "leaks" not in [r["id"] for r in recommend({"water_liters": 1000, "household_size": 1}, calc_score({"water_liters": 1000, "household_size": 1}))]
 def test_separation(): assert "separation" in [r["id"] for r in recommend({"waste_kg": 100, "waste_diverted_kg": 10, "household_size": 1}, calc_score({"waste_kg": 100, "waste_diverted_kg": 10, "household_size": 1}))]
 def test_fallback(): assert len(recommend({"household_size": 1}, calc_score({"household_size": 1}))) >= 1
+
+
+def test_non_finite_values_rejected():
+    import math
+    for value in (math.nan, math.inf, -math.inf, True):
+        assert any("finite number" in e for e in validate({"electricity_kwh": value}))
+
+def test_household_must_be_integer():
+    assert any("whole number" in e for e in validate({"electricity_kwh": 1, "household_size": 2.5}))
+
+def test_invalid_waste_types_do_not_raise():
+    errors = validate({"waste_kg": "bad", "waste_diverted_kg": 3})
+    assert errors and any("finite number" in e for e in errors)
+
+
+def test_huge_integers_are_rejected_without_crashing():
+    assert validate({"electricity_kwh": 10**400})
+    assert validate({"electricity_kwh": 1, "household_size": 10**400})
