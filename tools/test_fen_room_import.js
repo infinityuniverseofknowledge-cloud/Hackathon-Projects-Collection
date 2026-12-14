@@ -108,7 +108,7 @@ test('FEN rejeita campos, casas, metadados e contadores inválidos', () => {
     '11p5/8/8/8/8/8/8/8 w - - 0 1',
     '8/8/8/8/8/8/8/8 w - - 0 1'.replace('8/8/8/8/8/8/8/8', '8/8/8/8/8/8/8/X'),
     '8/8/8/8/8/8/8/8 w KK - 0 1',
-    '8/8/8/8/8/8/8/8 w Kx - 0 1',
+    ...['8/8/8/8/8/8/8/8 w Kx - 0 1', '8/8/8/8/8/8/8/8 w qK - 0 1', startFen.padEnd(513, ' ')],
     '8/8/8/8/8/8/8/8 w - e3 0 1',
     '8/8/8/8/8/8/8/8 b - i3 0 1',
     '8/8/8/8/8/8/8/8 w - - -1 1',
@@ -116,7 +116,7 @@ test('FEN rejeita campos, casas, metadados e contadores inválidos', () => {
     '8/8/8/8/8/8/8/8 w - - 2x 1',
     '8/8/8/8/8/8/8/8 w - - 0 9007199254740992'
   ];
-  for (const fen of invalid) assert.throws(() => chess.fenToBoard(fen), undefined, fen);
+  for (const fen of invalid) assert.throws(() => chess.fenToBoard(fen), undefined, fen); assert.doesNotThrow(() => chess.fenToBoard(startFen.padEnd(512, ' ')));
   assert.throws(() => chess.fenToBoard(null));
 });
 
