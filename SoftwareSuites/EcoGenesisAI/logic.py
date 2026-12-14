@@ -31,8 +31,14 @@ def calc_score(inputs):
         d = (inputs.get("waste_diverted_kg") or 0) / inputs["waste_kg"]
         parts.append((0.35, _clamp(d * 100)))
     if not parts: return {"score": None, "coverage": 0.0, "note": "Insufficient data"}
-    tw = sum(w for w, _ in parts); acc = sum(w * v for w, v in parts)
-    return {"score": round(acc / tw), "coverage": tw, "note": "Partial data" if tw < 1 else None}
+    tw = 0.0
+    acc = 0.0
+    for weight, value in parts:
+        tw += weight
+        acc += weight * value
+    complete = math.isclose(tw, 1.0, rel_tol=0.0, abs_tol=2.220446049250313e-16)
+    coverage = 1.0 if complete else tw
+    return {"score": math.floor(acc / tw + 0.5), "coverage": coverage, "note": "Partial data" if tw < 1 and not complete else None}
 
 def _finite(value):
     try:
