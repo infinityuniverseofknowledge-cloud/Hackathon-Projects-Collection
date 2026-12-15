@@ -118,6 +118,10 @@ test("HTML validator rejects diverted waste above total and empty assessments", 
   const wasteErrors = errorsFor({ ...validInputs(), waste_kg: 2, waste_diverted_kg: 3 });
   assert.ok(wasteErrors.some((error) => error.includes("cannot exceed")));
 
+  const missingTotalWaste = errorsFor({ ...validInputs(), waste_kg: null, waste_diverted_kg: 5 });
+  assert.ok(missingTotalWaste.some((error) => error.toLowerCase().includes("total waste")));
+  assert.deepEqual(errorsFor({ ...validInputs(), waste_kg: 5, waste_diverted_kg: null }), []);
+
   const empty = {
     electricity_kwh: null,
     water_liters: null,

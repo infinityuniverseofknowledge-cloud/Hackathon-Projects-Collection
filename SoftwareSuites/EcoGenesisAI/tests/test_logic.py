@@ -17,6 +17,8 @@ def test_valid(): assert validate({"electricity_kwh": 100, "water_liters": 5000,
 def test_negative(): assert any("negative" in e for e in validate({"electricity_kwh": -50}))
 def test_non_numeric(): assert any("number" in e for e in validate({"electricity_kwh": "abc"}))
 def test_diverted_exceeds(): assert any("Diverted" in e for e in validate({"waste_kg": 20, "waste_diverted_kg": 30}))
+def test_diverted_requires_total_waste(): assert any("total waste" in e.lower() for e in validate({"waste_diverted_kg": 5}))
+def test_total_waste_without_diversion_is_valid(): assert validate({"waste_kg": 5}) == []
 def test_household_range(): assert validate({"household_size": 0}) != [] and validate({"household_size": 25}) != []
 def test_no_data(): assert any("at least one" in e for e in validate({"household_size": 1}))
 def test_led(): assert "led" in [r["id"] for r in recommend({"electricity_kwh": 900, "household_size": 1}, calc_score({"electricity_kwh": 900, "household_size": 1}))]
