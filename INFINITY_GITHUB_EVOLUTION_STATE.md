@@ -46,3 +46,13 @@ No product in this branch is declared ready for sale. CSVGuard is an experimenta
 - `python3 -m unittest discover -s tools -v`: 8/8 passed; `python3 -m py_compile tools/inventory.py tools/test_inventory.py` passed. No package installation, Cargo build, browser validation, vulnerability scan, legal review, release or deployment.
 - The active worktree containing unrelated staged/unstaged/untracked changes was left untouched; no existing PR head or `main` ref was changed. This follow-up is intended as a separate draft stacked on PR #3 for review.
 - Rechecked `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` on PR #3's branch: the path is absent; `INFINITY_GITHUB_EVOLUTION_STATE.md` remains the available checkpoint. PR #3 and PR #5 were open drafts with zero check runs at review time; PR #5 remains stacked on PR #3.
+
+## Follow-up 2026-12-15 T3: Unicode-safe npm license audit output
+
+- Reconciled PR #8 at head `f044307b97fc5bc5728fa35bc67c0fa0cefe6c5e`, stacked on PR #6 at `8346ad74ac6fbb6db57dd7e4d548a0664fde2faa`; PR #8 remains a draft and reported zero check runs. The default `main` head observed was `1a197177245769e28eed223cc41da51cb53242f1` and was not modified.
+- Reproduced a CLI failure on a valid JSON escape: `"license":"\ud800"` survives parsing as a lone surrogate; `ensure_ascii=False` then raises `UnicodeEncodeError` during UTF-8 output encoding. The candidate changes only JSON serialization to `ensure_ascii=True` and adds a regression test. No manifest, license expression, notice, or license text changed.
+- Verified the full remote Git tree for the candidate branch (555 blob paths; `truncated=false`). It contains two `package.json` files; both resolve to tracked `LICENSE` paths (`SoftwareSuites/helix-pro/LICENSE` and `SoftwareSuites/voltaic/LICENSE`). This is an inventory check, not legal clearance.
+- Fetched the exact branch scanner and test files and ran the standard-library suite in memory: 22/22 passed, including the new surrogate-output regression. A local checkout command and GitHub CI were not run; the sandbox reports zero free disk and the shell runner is unavailable. No browser test was run.
+- Work is isolated in `evolution/npm-license-unicode-output-20261215t3`, based on PR #8's exact head. PR #8 and `main` remain untouched. The global state path `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` returned HTTP 404; this file remains the checkpoint. See `docs/NPM_LICENSE_AUDIT_UNICODE_OUTPUT_2026-12-15T3.md`.
+- No package installation, SPDX/legal review, vulnerability scan, full build, product publication or deployment occurred.
+
