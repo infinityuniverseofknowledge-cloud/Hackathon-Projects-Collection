@@ -146,6 +146,20 @@ class NpmLicenseReferenceAuditTests(unittest.TestCase):
             records = audit_repository(root)
         self.assertEqual(ls_files.call_args.args[0], ['git', '-C', '/virtual/repo', 'ls-files', '-z'])
         self.assertEqual(records[0]['status'], 'tracked_reference')
+    def test_cli_escapes_unpaired_surrogate_in_json_output(self):
+        expected = [{'manifest': 'apps/demo/package.json',
+                     'status': 'non_path_license_declaration',
+                     'license_value': '\ud800'}]
+        output = io.StringIO()
+        with mock.patch('npm_license_reference_audit.audit_repository', return_value=expected), \
+             contextlib.redirect_stdout(output):
+            code = main(['--root', '/virtual/repo'])
+        self.assertEqual(code, 0)
+        rendered = output.getvalue()
+        rendered.encode('utf-8')
+        self.assertIn(r'\ud800', rendered)
+        self.assertEqual(json.loads(rendered), {'npm_license_references': expected})
+
     def test_cli_emits_json_and_success_code(self):
         expected = [{'manifest': 'apps/demo/package.json', 'status': 'missing_license_field'}]
         output = io.StringIO()
