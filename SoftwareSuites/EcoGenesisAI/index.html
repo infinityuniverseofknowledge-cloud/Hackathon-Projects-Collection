@@ -1556,6 +1556,15 @@ function validate(inputs){
   }
   var hasData = fields.some(function(f){ return inputs[f[0]] !== null; });
   if (!hasData && !errs.length) errs.push("Enter at least one value");
+  if (!errs.length){
+    var emissions = calcEmissions(inputs);
+    var invalidBreakdown = Object.keys(emissions.by_source).some(function(k){
+      return !Number.isFinite(emissions.by_source[k]);
+    });
+    if (!Number.isFinite(emissions.total) || invalidBreakdown){
+      errs.push("Calculated emissions exceed the supported numeric range");
+    }
+  }
   return errs;
 }
 
@@ -1592,8 +1601,9 @@ function calcScore(inputs){
   if (!parts.length) return { score: null, note: "Insufficient data" };
   var tw = 0, acc = 0;
   parts.forEach(function(p){ tw += p.w; acc += p.w * p.v; });
-  return { score: Math.round(acc / tw), coverage: tw,
-    note: tw < 1 ? "Partial data — weights redistributed" : null };
+  var complete = Math.abs(tw - 1) <= Number.EPSILON;
+  return { score: Math.round(acc / tw), coverage: complete ? 1 : tw,
+    note: complete ? null : (tw < 1 ? "Partial data — weights redistributed" : null) };
 }
 
 function subScore(cat, inputs){

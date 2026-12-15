@@ -31,8 +31,14 @@ def calc_score(inputs):
         d = (inputs.get("waste_diverted_kg") or 0) / inputs["waste_kg"]
         parts.append((0.35, _clamp(d * 100)))
     if not parts: return {"score": None, "coverage": 0.0, "note": "Insufficient data"}
-    tw = sum(w for w, _ in parts); acc = sum(w * v for w, v in parts)
-    return {"score": round(acc / tw), "coverage": tw, "note": "Partial data" if tw < 1 else None}
+    tw = 0.0
+    acc = 0.0
+    for weight, value in parts:
+        tw += weight
+        acc += weight * value
+    complete = math.isclose(tw, 1.0, rel_tol=0.0, abs_tol=2.220446049250313e-16)
+    coverage = 1.0 if complete else tw
+    return {"score": math.floor(acc / tw + 0.5), "coverage": coverage, "note": "Partial data" if tw < 1 and not complete else None}
 
 def _finite(value):
     try:
@@ -61,6 +67,11 @@ def validate(inputs):
         errs.append("Household size must be a whole number from 1-20")
     if not any(inputs.get(k) is not None for k, _ in fields) and not errs:
         errs.append("Enter at least one value")
+    if not errs and valid_numbers:
+        emissions = calc_emissions(valid_numbers)
+        if (not _finite(emissions["total"]) or
+                any(not _finite(value) for value in emissions["by_source"].values())):
+            errs.append("Calculated emissions exceed the supported numeric range")
     return errs
 
 def recommend(inputs, score_result):

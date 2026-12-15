@@ -1,4 +1,4 @@
-import sys, os
+import sys, os, unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from logic import calc_emissions, calc_score, validate, recommend
 
@@ -42,3 +42,37 @@ def test_invalid_waste_types_do_not_raise():
 def test_huge_integers_are_rejected_without_crashing():
     assert validate({"electricity_kwh": 10**400})
     assert validate({"electricity_kwh": 1, "household_size": 10**400})
+
+
+def test_finite_inputs_that_overflow_combined_emissions_are_rejected():
+    import sys
+    huge = sys.float_info.max
+    inputs = {
+        "electricity_kwh": huge,
+        "water_liters": huge,
+        "waste_kg": huge,
+        "waste_diverted_kg": 0,
+        "transport_km": huge,
+        "household_size": 1,
+    }
+    assert any("supported numeric range" in e for e in validate(inputs))
+    assert validate({"electricity_kwh": huge}) == []
+
+
+# Keep the existing lightweight function cases discoverable by unittest.
+class TestEcoGenesisFunctionCases(unittest.TestCase):
+    pass
+
+
+def _as_unittest_case(function):
+    def run_case(self):
+        function()
+    run_case.__name__ = function.__name__
+    return run_case
+
+
+for _name, _function in list(globals().items()):
+    if _name.startswith("test_") and callable(_function):
+        setattr(TestEcoGenesisFunctionCases, _name, _as_unittest_case(_function))
+
+del _name, _function
