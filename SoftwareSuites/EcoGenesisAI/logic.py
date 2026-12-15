@@ -59,7 +59,9 @@ def validate(inputs):
         if v < 0: errs.append(label + " cannot be negative")
     waste = valid_numbers.get("waste_kg")
     diverted = valid_numbers.get("waste_diverted_kg")
-    if waste is not None and diverted is not None and diverted > waste:
+    if diverted is not None and waste is None:
+        errs.append("Diverted waste requires a total waste value")
+    elif waste is not None and diverted is not None and diverted > waste:
         errs.append("Diverted waste cannot exceed total waste")
     hs = inputs.get("household_size", 1)
     if (isinstance(hs, bool) or not isinstance(hs, (int, float)) or
