@@ -151,6 +151,9 @@ class NpmLicenseReferenceAuditTests(unittest.TestCase):
                      'status': 'non_path_license_declaration',
                      'license_value': chr(codepoint)}
                     for codepoint in range(0xD800, 0xE000)]
+        expected.append({'manifest': 'apps/unicode/package.json',
+                         'status': 'non_path_license_declaration',
+                         'license_value': 'café — 東京 — 🚀'})
         output = io.StringIO()
         with mock.patch('npm_license_reference_audit.audit_repository', return_value=expected), \
              contextlib.redirect_stdout(output):
