@@ -11,7 +11,9 @@ The CLI now serializes with `ensure_ascii=True`, yielding valid ASCII JSON escap
 ## Verification
 
 - 22/22 standard-library unit tests passed in memory after fetching the exact branch source and test files from GitHub.
-- The GitHub recursive tree for the resulting candidate head was complete (`truncated=false`) and contained 555 blob paths. The two tracked `package.json` files were `SoftwareSuites/helix-pro/package.json` and `SoftwareSuites/voltaic/package.json`; both references resolved to tracked `LICENSE` paths.
+- The final GitHub recursive tree was complete (`truncated=false`) and contained 556 blob paths. Its two tracked `package.json` files (`SoftwareSuites/helix-pro` and `SoftwareSuites/voltaic`) both reference tracked `LICENSE` paths.
+- A bounded filename-based census found 10 recognized manifests: five `Cargo.toml`, two `package.json`, one `pyproject.toml`, one `requirements.txt`, and one `go.mod`. Five Cargo license fields comprise workspace `MIT OR Apache-2.0`, three `workspace = true` inheritances, and `TORQUE_RS` `MIT`. The npm manifests declare 41 dependency entries over 21 unique names (20 shared); no common lockfiles in the checked patterns, so versions are not resolved. Eight license-named paths include seven conventional license texts and `OMEGA_AGI_FORGE/LICENSE_AUDIT.md`; no `NOTICE`-named files or `.github/workflows` entries were tracked. Metadata only, not a completeness or legal-clearance claim.
+- The 22/22 unit tests now include a deterministic CLI round-trip across all 2,048 unpaired surrogate code points; output was ASCII JSON and values round-tripped exactly.
 - A normal local checkout test command and remote CI were not run. The sandbox reports no free disk and the shell runner is unavailable; this does not affect the in-memory Python test result.
 
 ## Limits
