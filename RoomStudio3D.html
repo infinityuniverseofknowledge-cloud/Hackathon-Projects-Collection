@@ -1529,7 +1529,32 @@ function initThree(){
 }
 
 /* ============== Room construction ============== */
-function buildRoomTransaction(){\n  var previous=roomGroup;\n  var stagedGroup=new THREE.Group();\n  function clearGroup(group){\n    while(group&&group.children.length){\n      var child=group.children[0];\n      try{group.remove(child);}catch(ignore){break;}\n      try{disposeNode(child);}catch(ignore){}\n    }\n  }\n  roomGroup=stagedGroup;\n  try{buildRoom();}\n  catch(error){roomGroup=previous;clearGroup(stagedGroup);throw error;}\n  roomGroup=previous;\n  try{scene.add(stagedGroup);if(previous)scene.remove(previous);}\n  catch(error){\n    try{scene.remove(stagedGroup);}catch(ignore){}\n    if(previous&&previous.parent!==scene){try{scene.add(previous);}catch(ignore){}}\n    clearGroup(stagedGroup);\n    throw error;\n  }\n  roomGroup=stagedGroup;\n  if(previous)clearGroup(previous);\n}\n\nfunction buildRoom(){
+function buildRoomTransaction(){
+  var previous=roomGroup;
+  var stagedGroup=new THREE.Group();
+  function clearGroup(group){
+    while(group&&group.children.length){
+      var child=group.children[0];
+      try{group.remove(child);}catch(ignore){break;}
+      try{disposeNode(child);}catch(ignore){}
+    }
+  }
+  roomGroup=stagedGroup;
+  try{buildRoom();}
+  catch(error){roomGroup=previous;clearGroup(stagedGroup);throw error;}
+  roomGroup=previous;
+  try{scene.add(stagedGroup);if(previous)scene.remove(previous);}
+  catch(error){
+    try{scene.remove(stagedGroup);}catch(ignore){}
+    if(previous&&previous.parent!==scene){try{scene.add(previous);}catch(ignore){}}
+    clearGroup(stagedGroup);
+    throw error;
+  }
+  roomGroup=stagedGroup;
+  if(previous)clearGroup(previous);
+}
+
+function buildRoom(){
   while(roomGroup.children.length){
     var c = roomGroup.children[0];
     roomGroup.remove(c);
@@ -2836,6 +2861,7 @@ function applyRoomData(rawData){
   }
 
   var previousRoom={roomW:APP.roomW,roomD:APP.roomD,roomH:APP.roomH,wallColor:APP.wallColor,floorColor:APP.floorColor,ceilColor:APP.ceilColor};
+  var previousPlayer=APP.player&&APP.player.pos?{x:APP.player.pos.x,y:APP.player.pos.y,z:APP.player.pos.z,yaw:APP.player.yaw,pitch:APP.player.pitch}:null;
   APP.roomW=data.roomW;
   APP.roomD=data.roomD;
   APP.roomH=data.roomH;
@@ -2847,7 +2873,17 @@ function applyRoomData(rawData){
     APP.player.yaw=data.player.yaw;
     APP.player.pitch=data.player.pitch;
   }
-  try{buildRoomTransaction();}catch(error){APP.roomW=previousRoom.roomW;APP.roomD=previousRoom.roomD;APP.roomH=previousRoom.roomH;APP.wallColor=previousRoom.wallColor;APP.floorColor=previousRoom.floorColor;APP.ceilColor=previousRoom.ceilColor;staged.forEach(function(obj){try{disposeNode(obj);}catch(ignore){}});throw error;}clearRoomSilent();
+  try{buildRoomTransaction();}catch(error){
+    APP.roomW=previousRoom.roomW;APP.roomD=previousRoom.roomD;APP.roomH=previousRoom.roomH;
+    APP.wallColor=previousRoom.wallColor;APP.floorColor=previousRoom.floorColor;APP.ceilColor=previousRoom.ceilColor;
+    if(previousPlayer&&APP.player&&APP.player.pos){
+      APP.player.pos.set(previousPlayer.x,previousPlayer.y,previousPlayer.z);
+      APP.player.yaw=previousPlayer.yaw;APP.player.pitch=previousPlayer.pitch;
+    }
+    staged.forEach(function(obj){try{disposeNode(obj);}catch(ignore){}});
+    throw error;
+  }
+  clearRoomSilent();
   staged.forEach(function(obj){objectsGroup.add(obj);});
   APP.objects=staged;
   updateCount();
