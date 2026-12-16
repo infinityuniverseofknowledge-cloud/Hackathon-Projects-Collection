@@ -8,7 +8,7 @@
 - A comparação remota read-only foi executada contra os refs: candidato vs branch do PR #4 deu `MATCH`/código 0; candidato vs `main` deu `MISMATCH`/código 1, com os hashes acima. O resultado diferente é esperado: demonstra a divergência, não uma falha de teste.
 
 ## Alteração isolada
-A branch `evolution/ecogenesis-publication-20261216t0` foi criada a partir do `main` observado para transportar somente a alteração relevante do EcoGenesis e suas verificações, sem os commits empilhados de PR #4. O diff contra `main` contém oito caminhos: HTML, espelho de lógica Python, README, testes Python/Node, comparador remoto e este checkpoint. As validações de entradas não finitas/overflow foram preservadas; fatores ilustrativos, textos de produto e licenças não foram alterados. Nenhum pacote foi adicionado.
+A branch `evolution/ecogenesis-publication-20261216t0` foi criada a partir do `main` observado para transportar somente a alteração relevante do EcoGenesis e suas verificações, sem os commits empilhados de PR #4. O diff contra `main` contém oito caminhos: HTML, espelho de lógica Python, README, testes Python/Node, comparador remoto e este checkpoint. As validações de entradas não finitas/overflow foram preservadas; fatores ilustrativos, alegações e licenças não foram alterados; apenas mensagens de validação do formulário mudaram. Nenhum pacote foi adicionado.
 
 ## Testes executados no head da branch
 - `python3 -m unittest discover -s SoftwareSuites/EcoGenesisAI/tests -v`: 36/36 passaram.
