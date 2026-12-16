@@ -14,6 +14,7 @@ A branch `evolution/ecogenesis-publication-20261216t0` foi criada a partir do `m
 - `python3 -m unittest discover -s SoftwareSuites/EcoGenesisAI/tests -v`: 36/36 passaram.
 - `node --test SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js`: 9/9 passaram.
 - CLI do comparador: `MATCH` contra a própria branch; `MISMATCH` esperado contra `main`.
+- Ensaio diferencial pontual, não versionado, entre o JS do HTML e `logic.py`: 245 entradas aleatórias/de borda/inválidas; validade concordou em todas, e nos 232 casos aceitos emissões, score e coverage tiveram 0 divergências observadas. Não substitui teste de browser e não foi adicionado à suíte permanente.
 - O teste Node executa código extraído em contexto isolado e não equivale a teste visual/DOM em navegador. Não foi executado teste visual do app, build/CI remoto ou confirmação de deployment.
 
 ## Limites e preservação
