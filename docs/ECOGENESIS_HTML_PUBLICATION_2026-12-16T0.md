@@ -17,6 +17,6 @@ A branch `evolution/ecogenesis-publication-20261216t0` foi criada a partir do `m
 - O teste Node executa código extraído em contexto isolado e não equivale a teste visual/DOM em navegador. Não foi executado teste visual do app, build/CI remoto ou confirmação de deployment.
 
 ## Limites e preservação
-- `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` não existe em `main` nem no head/base de PR #4. `INFINITY_GITHUB_EVOLUTION_STATE.md` está no head/base de PR #4, mas não em `main`; não copiei o estado histórico para esta proposta. Este arquivo é o checkpoint específico deste slot.
+- Varri `main` e as heads das PRs abertas #1–10: `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` não apareceu em nenhuma. `INFINITY_GITHUB_EVOLUTION_STATE.md` não aparece em `main` nem nas heads #1, #7 e #10; aparece em #2, #3, #4, #5, #6, #8 e #9, com versões de tamanhos diferentes. Mantive essas branches intactas e não copiei o estado compartilhado para a proposta main-based, evitando conflito entre ciclos. Este arquivo é o checkpoint escopado deste slot.
 - A API de configuração Pages não permitiu confirmar a origem de publicação; a comparação prova apenas o conteúdo servido no momento da leitura.
 - `main`, PR #4 e PRs anteriores foram mantidos intactos. Nenhum merge, deployment ou publicação de produto foi feito. Esta branch e seu PR ficam draft para revisão humana.
