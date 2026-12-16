@@ -1,0 +1,169 @@
+"""Unit tests for the read-only GitHub artifact comparator (stdlib only)."""
+import base64
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from compare_remote_file import (  # noqa: E402
+    CompareError,
+    MAX_API_RESPONSE_BYTES,
+    MAX_FILE_BYTES,
+    compare_file,
+    fetch_remote_file,
+    git_blob_sha,
+)
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def read(self, limit=-1):
+        return self.body if limit < 0 else self.body[:limit]
+
+
+def api_payload(data, *, reported_sha=None, kind="file", encoding="base64"):
+    wrapped = base64.b64encode(data).decode("ascii")
+    wrapped = "\n".join(wrapped[i:i + 64] for i in range(0, len(wrapped), 64))
+    return json.dumps({
+        "type": kind,
+        "encoding": encoding,
+        "content": wrapped,
+        "sha": reported_sha or git_blob_sha(data),
+    }).encode("utf-8")
+
+
+class ComparatorTests(unittest.TestCase):
+    def call(self, body, local_bytes, *, ref="feature/eco", path="SoftwareSuites/EcoGenesisAI/index.html"):
+        seen = {}
+
+        def opener(request, timeout):
+            seen["url"] = request.full_url
+            seen["timeout"] = timeout
+            seen["headers"] = {key.lower(): value for key, value in request.header_items()}
+            return FakeResponse(body)
+
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "artifact.html"
+            local.write_bytes(local_bytes)
+            result = compare_file(
+                str(local), "example-org", "example-repo", ref, path, opener=opener
+            )
+        return result, seen
+
+    def test_exact_bytes_match_and_branch_slash_is_encoded(self):
+        data = b"<html>\x00\nexact bytes</html>\n"
+        (local_sha, remote_sha, matched), seen = self.call(api_payload(data), data)
+        self.assertTrue(matched)
+        self.assertEqual(local_sha, git_blob_sha(data))
+        self.assertEqual(remote_sha, local_sha)
+        self.assertIn("ref=feature%2Feco", seen["url"])
+        self.assertEqual(seen["timeout"], 15)
+        self.assertIn("application/vnd.github+json", seen["headers"]["accept"])
+        self.assertNotIn("authorization", seen["headers"])
+
+    def test_stale_local_file_is_reported_as_mismatch(self):
+        remote = b"new remote html"
+        local = b"stale local html"
+        (local_sha, remote_sha, matched), _ = self.call(api_payload(remote), local)
+        self.assertFalse(matched)
+        self.assertNotEqual(local_sha, remote_sha)
+
+    def test_remote_blob_sha_must_match_decoded_bytes(self):
+        data = b"html"
+        with self.assertRaisesRegex(CompareError, "blob SHA"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(
+                    api_payload(data, reported_sha="0" * 40)
+                ),
+            )
+
+    def test_rejects_non_object_json_and_invalid_blob_sha(self):
+        with self.assertRaisesRegex(CompareError, "not a file object"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(b"[]"),
+            )
+        with self.assertRaisesRegex(CompareError, "invalid blob SHA"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(
+                    api_payload(b"html", reported_sha="not-a-sha")
+                ),
+            )
+
+    def test_rejects_directory_or_non_base64_response(self):
+        with self.assertRaisesRegex(CompareError, "base64 file"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(
+                    api_payload(b"", kind="dir")
+                ),
+            )
+        with self.assertRaisesRegex(CompareError, "base64 file"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(
+                    api_payload(b"", encoding="none")
+                ),
+            )
+
+    def test_rejects_path_traversal_before_network(self):
+        def forbidden_opener(*args, **kwargs):
+            self.fail("network must not be called for an unsafe path")
+
+        with self.assertRaisesRegex(CompareError, "normalized"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "../secret",
+                opener=forbidden_opener,
+            )
+
+    def test_rejects_invalid_base64(self):
+        body = json.dumps({
+            "type": "file", "encoding": "base64", "content": "%%%", "sha": "0" * 40
+        }).encode("utf-8")
+        with self.assertRaisesRegex(CompareError, "valid base64"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(body),
+            )
+
+    def test_enforces_remote_and_response_size_limits(self):
+        oversized_file = b"x" * (MAX_FILE_BYTES + 1)
+        with self.assertRaisesRegex(CompareError, "Remote file exceeded"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "large.bin",
+                opener=lambda request, timeout: FakeResponse(api_payload(oversized_file)),
+            )
+        oversized_response = b" " * (MAX_API_RESPONSE_BYTES + 1)
+        with self.assertRaisesRegex(CompareError, "response exceeded"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html",
+                opener=lambda request, timeout: FakeResponse(oversized_response),
+            )
+
+    def test_rejects_oversized_local_file_before_network(self):
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "large.bin"
+            local.write_bytes(b"x" * (MAX_FILE_BYTES + 1))
+            def forbidden_opener(*args, **kwargs):
+                self.fail("network must not be called for an oversized local file")
+            with self.assertRaisesRegex(CompareError, "Local file exceeded"):
+                compare_file(
+                    str(local), "example-org", "example-repo", "main", "large.bin",
+                    opener=forbidden_opener,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
