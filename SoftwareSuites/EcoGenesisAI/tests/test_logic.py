@@ -1,4 +1,4 @@
-import sys, os
+import sys, os, unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from logic import calc_emissions, calc_score, validate, recommend
 
@@ -24,3 +24,55 @@ def test_leaks(): assert "leaks" in [r["id"] for r in recommend({"water_liters":
 def test_no_leaks(): assert "leaks" not in [r["id"] for r in recommend({"water_liters": 1000, "household_size": 1}, calc_score({"water_liters": 1000, "household_size": 1}))]
 def test_separation(): assert "separation" in [r["id"] for r in recommend({"waste_kg": 100, "waste_diverted_kg": 10, "household_size": 1}, calc_score({"waste_kg": 100, "waste_diverted_kg": 10, "household_size": 1}))]
 def test_fallback(): assert len(recommend({"household_size": 1}, calc_score({"household_size": 1}))) >= 1
+
+
+def test_non_finite_values_rejected():
+    import math
+    for value in (math.nan, math.inf, -math.inf, True):
+        assert any("finite number" in e for e in validate({"electricity_kwh": value}))
+
+def test_household_must_be_integer():
+    assert any("whole number" in e for e in validate({"electricity_kwh": 1, "household_size": 2.5}))
+
+def test_invalid_waste_types_do_not_raise():
+    errors = validate({"waste_kg": "bad", "waste_diverted_kg": 3})
+    assert errors and any("finite number" in e for e in errors)
+
+
+def test_huge_integers_are_rejected_without_crashing():
+    assert validate({"electricity_kwh": 10**400})
+    assert validate({"electricity_kwh": 1, "household_size": 10**400})
+
+
+def test_finite_inputs_that_overflow_combined_emissions_are_rejected():
+    import sys
+    huge = sys.float_info.max
+    inputs = {
+        "electricity_kwh": huge,
+        "water_liters": huge,
+        "waste_kg": huge,
+        "waste_diverted_kg": 0,
+        "transport_km": huge,
+        "household_size": 1,
+    }
+    assert any("supported numeric range" in e for e in validate(inputs))
+    assert validate({"electricity_kwh": huge}) == []
+
+
+# Keep the existing lightweight function cases discoverable by unittest.
+class TestEcoGenesisFunctionCases(unittest.TestCase):
+    pass
+
+
+def _as_unittest_case(function):
+    def run_case(self):
+        function()
+    run_case.__name__ = function.__name__
+    return run_case
+
+
+for _name, _function in list(globals().items()):
+    if _name.startswith("test_") and callable(_function):
+        setattr(TestEcoGenesisFunctionCases, _name, _as_unittest_case(_function))
+
+del _name, _function
