@@ -171,7 +171,7 @@ def main(argv=None) -> int:
     except (OSError, UnicodeError, subprocess.CalledProcessError) as error:
         print('npm license reference audit failed: ' + str(error), file=sys.stderr)
         return 2
-    print(json.dumps({'npm_license_references': result}, indent=2, ensure_ascii=False))
+    print(json.dumps({'npm_license_references': result}, indent=2, ensure_ascii=True))
     return 0
 if __name__ == '__main__':
     raise SystemExit(main())
