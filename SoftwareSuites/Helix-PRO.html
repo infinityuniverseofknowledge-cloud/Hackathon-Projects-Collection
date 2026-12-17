@@ -7667,20 +7667,64 @@ function parseFASTA(text){
 }
 
 function parseFASTQ(text){
+  /* Scoped profile: IUPAC DNA/RNA symbols and Sanger/Phred+33 qualities. */
   var records = [];
+  if (text.length === 0) return records;
   var lines = text.split(/\r?\n/);
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
   var i = 0;
+  function fail(reason){
+    throw new Error('FASTQ record ' + (records.length + 1) + ', line ' + (i + 1) + ': ' + reason);
+  }
   while (i < lines.length){
-    if (!lines[i].startsWith('@')){ i++; continue; }
-    var id = lines[i].slice(1).trim().split(/\s+/)[0];
-    var seq = (lines[i+1] || '').trim();
-    var plus = lines[i+2] || '';
-    var qual = (lines[i+3] || '').trim();
-    /* Phred+33 */
+    var headerLine = lines[i] || '';
+    if (!headerLine.startsWith('@')) fail('expected an "@" title line');
+    var title = headerLine.slice(1);
+    var id = title.trim().split(/\s+/)[0];
+    if (!id) fail('title must contain a non-empty read identifier');
+    i++;
+
+    var sequenceParts = [];
+    while (i < lines.length && !(lines[i] || '').startsWith('+')){
+      var part = lines[i] || '';
+      if (!part) fail('sequence lines must not be empty');
+      if (!/^[ACGTURYSWKMBDHVN]+$/i.test(part)){
+        fail('sequence contains whitespace or symbols outside the supported IUPAC DNA/RNA alphabet');
+      }
+      sequenceParts.push(part);
+      i++;
+    }
+    if (i >= lines.length) fail('missing "+" separator line');
+    if (sequenceParts.length === 0) fail('sequence must not be empty');
+
+    var plusLine = lines[i] || '';
+    var repeatedTitle = plusLine.slice(1);
+    if (repeatedTitle !== '' && repeatedTitle !== title){
+      fail('repeated title on "+" line does not match the header');
+    }
+    i++;
+
+    var sequence = sequenceParts.join('').toUpperCase();
+    var qualityParts = [];
+    var qualityLength = 0;
     var qscores = [];
-    for (var k=0;k<qual.length;k++) qscores.push(qual.charCodeAt(k) - 33);
-    records.push({ id: id, sequence: seq.toUpperCase(), qualities: qual, qscores: qscores });
-    i += 4;
+    while (i < lines.length && qualityLength < sequence.length){
+      var qualityLine = lines[i] || '';
+      if (!qualityLine) fail('quality lines must not be empty');
+      for (var k=0;k<qualityLine.length;k++){
+        var code = qualityLine.charCodeAt(k);
+        if (code < 33 || code > 126){
+          fail('quality characters must be printable ASCII 33-126 (Sanger/Phred+33)');
+        }
+        qscores.push(code - 33);
+      }
+      qualityParts.push(qualityLine);
+      qualityLength += qualityLine.length;
+      if (qualityLength > sequence.length) fail('quality string is longer than the sequence');
+      i++;
+    }
+    if (qualityLength < sequence.length) fail('quality string is shorter than the sequence');
+    records.push({ id: id, sequence: sequence, qualities: qualityParts.join(''), qscores: qscores });
   }
   return records;
 }
@@ -8585,7 +8629,7 @@ window.HELIX_PRO = {
         if (/\.(fastq|fq)$/.test(fn)){
           var recs = parseFASTQ(text);
           PRO.fastaRecords = recs.map(function(r){ return { id:r.id, sequence:r.sequence, qualities:r.qualities }; });
-          notify('Carregados ' + recs.length + ' reads FASTQ');
+          notify('Carregados ' + recs.length + ' reads FASTQ (Phred+33 assumido)');
         } else if (/\.(gb|gbk|genbank)$/.test(fn)){
           var recs = parseGenBank(text);
           PRO.fastaRecords = recs.map(function(r){ return { id:r.locus, sequence:r.sequence }; });
