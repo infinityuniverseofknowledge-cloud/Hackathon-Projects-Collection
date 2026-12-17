@@ -111,14 +111,64 @@ function validRoom(overrides = {}) {
   }, overrides);
 }
 
-function validRoom(overrides = {}) {
-  return Object.assign({
-    version: 2, roomW: 10, roomD: 12, roomH: 3,
-    wallColor: '#ffffff', floorColor: '#123456', ceilColor: '#abcdef',
-    player: { x: 0, z: 0, yaw: 1, pitch: 0.2 },
-    objects: [{ def: { name: 'Cadeira', type: 'chair', color: '#aabbcc', w: 1, h: 1, d: 1 }, pos: [1, 0, 2], rotY: Math.PI / 4, scale: 1 }]
-  }, overrides);
-}
+test('AABB rotacionada aceita limites exatos e rejeita avanço além das paredes', () => {
+  const { context, state } = makeRoomContext();
+  const side = 2 * Math.SQRT2;
+  const objectAt = (x, z) => ({
+    def: { name: 'Prisma', type: 'box', color: '#ffffff', w: 3, h: 4, d: 1 },
+    pos: [x, 0, z], rotY: Math.PI / 4, scale: 1
+  });
+  const roomWith = object => validRoom({
+    roomW: side, roomD: side, roomH: 4,
+    player: { x: 0, z: 0 }, objects: [object]
+  });
+
+  // A 3x1 rectangle rotated 45° has sqrt(2) half-extents on both axes.
+  // It exactly meets both walls and the ceiling in this room.
+  const edgeRoom = roomWith(objectAt(0, 0));
+  assert.equal(context.validateRoomData(edgeRoom).objects.length, 1);
+
+  for (const outside of [objectAt(1e-6, 0), objectAt(0, 1e-6)]) {
+    assert.throws(() => context.validateRoomData(roomWith(outside)), /outside the room/);
+  }
+  assert.throws(() => context.applyRoomData(roomWith(objectAt(1e-6, 0))), /outside the room/);
+  assert.equal(state.clearCalls, 0);
+  assert.equal(state.buildObjectCalls, 0);
+});
+
+test('AABB rotacionada coincide com cantos em 180 casos determinísticos', () => {
+  const { context } = makeRoomContext();
+  const dimensions = [[1, 2], [2, 1], [3, 1], [7, 4], [20, 9]];
+  const angles = [-Math.PI, -Math.PI / 2, -Math.PI / 4, -0.1, 0, Math.PI / 8,
+    Math.PI / 4, Math.PI / 3, Math.PI / 2, Math.PI, 2 * Math.PI + 0.37, -10 * Math.PI - 0.9];
+  const scales = [0.5, 1, 1.75];
+  let cases = 0;
+
+  for (const [w, d] of dimensions) {
+    for (const rotY of angles) {
+      for (const scale of scales) {
+        const corners = [-1, 1].flatMap(sx => [-1, 1].map(sz => [sx * w / 2, sz * d / 2]));
+        const halfX = Math.max(...corners.map(([x, z]) => Math.abs(x * Math.cos(rotY) - z * Math.sin(rotY)))) * scale;
+        const halfZ = Math.max(...corners.map(([x, z]) => Math.abs(x * Math.sin(rotY) + z * Math.cos(rotY)))) * scale;
+        const roomW = Math.max(2, 2 * (halfX + 0.25));
+        const roomD = Math.max(2, 2 * (halfZ + 0.25));
+        const roomH = 4 * scale;
+        const makeRoom = (x, z) => validRoom({
+          roomW, roomD, roomH, player: { x: 0, z: 0 },
+          objects: [{ def: { name: 'Prisma', type: 'box', color: '#ffffff', w, h: 4, d },
+            pos: [x, 0, z], rotY, scale }]
+        });
+        const wallX = roomW / 2 - halfX;
+        const wallZ = roomD / 2 - halfZ;
+        assert.equal(context.validateRoomData(makeRoom(wallX, 0)).objects.length, 1);
+        assert.throws(() => context.validateRoomData(makeRoom(wallX + 1e-6, 0)), /outside the room/);
+        assert.throws(() => context.validateRoomData(makeRoom(0, wallZ + 1e-6)), /outside the room/);
+        cases += 1;
+      }
+    }
+  }
+  assert.equal(cases, 180);
+});
 
 test('Room JSON válido valida e aplica dimensões, jogador e objetos', () => {
   const { context, APP, state } = makeRoomContext();
