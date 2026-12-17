@@ -1,0 +1,246 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.resolve(__dirname, '..');
+const roomSource = fs.readFileSync(path.join(root, 'RoomStudio3D.html'), 'utf8');
+let passed = 0;
+function test(name, fn) { fn(); passed += 1; console.log('ok - ' + name); }
+function extractFunction(source, name) {
+  const start = source.indexOf('function ' + name + '(');
+  assert.notEqual(start, -1, 'missing function ' + name);
+  const open = source.indexOf('{', start);
+  assert.notEqual(open, -1, 'missing function body ' + name);
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = open; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (lineComment) {
+      if (ch === '\n') lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      if (ch === '*' && next === '/') { blockComment = false; i += 1; }
+      continue;
+    }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '/' && next === '/') { lineComment = true; i += 1; continue; }
+    if (ch === '/' && next === '*') { blockComment = true; i += 1; continue; }
+    if (ch === '\'' || ch === '"' || ch === '`') { quote = ch; continue; }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error('unterminated function ' + name);
+}
+
+function installFunctions(context, source, names) {
+  vm.createContext(context);
+  for (const name of names) vm.runInContext(extractFunction(source, name), context, { filename: name + '.js' });
+  return context;
+}
+
+function makeRoomContext() {
+  const state = {
+    clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [],
+    sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0,
+    failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false
+  };
+  function makeGroup() {
+    return {
+      children: [], parent: null,
+      add(child) {
+        if (!this.children.includes(child)) this.children.push(child);
+        child.parent = this;
+        return this;
+      },
+      remove(child) {
+        const index = this.children.indexOf(child);
+        if (index !== -1) this.children.splice(index, 1);
+        if (child.parent === this) child.parent = null;
+        return this;
+      }
+    };
+  }
+  const initialRoom = makeGroup();
+  initialRoom.add({ kind: 'previous-room-child' });
+  const scene = makeGroup();
+  const baseSceneAdd = scene.add.bind(scene);
+  const baseSceneRemove = scene.remove.bind(scene);
+  scene.add = function (child) {
+    state.sceneAddCalls += 1;
+    const failAfterAttach = state.failSceneAddAfterAttach;
+    state.failSceneAddAfterAttach = false;
+    baseSceneAdd(child);
+    if (failAfterAttach) throw new Error('simulated scene add error');
+    return this;
+  };
+  scene.remove = function (child) {
+    state.sceneRemoveCalls += 1;
+    const failAfterDetach = state.failSceneRemoveAfterDetach;
+    state.failSceneRemoveAfterDetach = false;
+    baseSceneRemove(child);
+    if (failAfterDetach) throw new Error('simulated scene remove error');
+    return this;
+  };
+  scene.add(initialRoom);
+  state.initialRoom = initialRoom;
+  state.scene = scene;
+
+  const oldObject = { old: true };
+  const APP = {
+    roomW: 12, roomD: 12, roomH: 2.8,
+    wallColor: '#e8e0d0', floorColor: '#8a6a3a', ceilColor: '#f0f0f0',
+    player: {
+      radius: 0.35, height: 1.6, yaw: 0, pitch: 0,
+      pos: { x: 0, y: 1.6, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }
+    },
+    objects: [oldObject], selected: { old: true }
+  };
+  const objectsGroup = {
+    children: [oldObject],
+    add(object) { this.children.push(object); state.objectAdds += 1; },
+    remove(object) { const index = this.children.indexOf(object); if (index !== -1) this.children.splice(index, 1); }
+  };
+  function makeObject() {
+    return {
+      position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+      rotation: { y: 0 },
+      scale: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+      userData: {}
+    };
+  }
+  let context;
+  context = {
+    APP,
+    BUILDERS: { box: true, chair: true, explode: true },
+    Object,
+    Array,
+    Math,
+    isFinite,
+    roomGroup: initialRoom,
+    THREE: { Group: makeGroup },
+    scene,
+    showToast(message) { state.toasts.push(message); },
+    buildObject(def) {
+      state.buildObjectCalls += 1;
+      if (def.type === 'explode') throw new Error('simulated builder error');
+      const object = makeObject();
+      object.userData.def = def;
+      return object;
+    },
+    clearRoomSilent() {
+      state.clearCalls += 1;
+      APP.objects.slice().forEach(function (object) { objectsGroup.remove(object); context.disposeNode(object); });
+      APP.objects = [];
+      APP.selected = null;
+    },
+    buildRoom() {
+      state.buildCalls += 1;
+      context.roomGroup.add({ kind: 'staged-room-child' });
+      if (state.failBuild) throw new Error('simulated room builder error');
+    },
+    updateCount() { state.updateCalls += 1; },
+    objectsGroup,
+    disposeNode() { state.disposed += 1; }
+  };
+  installFunctions(context, roomSource, ['buildRoomTransaction', 'validateRoomData', 'applyRoomData', 'importRoomFile', 'escapeHTMLAttribute']);
+  return { context, APP, state, objectsGroup };
+}
+
+function validRoom(overrides = {}) {
+  return Object.assign({
+    version: 2, roomW: 10, roomD: 12, roomH: 3,
+    wallColor: '#ffffff', floorColor: '#123456', ceilColor: '#abcdef',
+    player: { x: 0, z: 0, yaw: 1, pitch: 0.2 },
+    objects: [{ def: { name: 'Cadeira', type: 'chair', color: '#aabbcc', w: 1, h: 1, d: 1 }, pos: [1, 0, 2], rotY: Math.PI / 4, scale: 1 }]
+  }, overrides);
+}
+
+function validRoom(overrides = {}) {
+  return Object.assign({
+    version: 2, roomW: 10, roomD: 12, roomH: 3,
+    wallColor: '#ffffff', floorColor: '#123456', ceilColor: '#abcdef',
+    player: { x: 0, z: 0, yaw: 1, pitch: 0.2 },
+    objects: [{ def: { name: 'Cadeira', type: 'chair', color: '#aabbcc', w: 1, h: 1, d: 1 }, pos: [1, 0, 2], rotY: Math.PI / 4, scale: 1 }]
+  }, overrides);
+}
+
+test('troca 3D bem-sucedida instala novo grupo e libera o anterior', () => {
+  const { context, state } = makeRoomContext();
+  const previous = state.initialRoom;
+  context.buildRoomTransaction();
+  assert.notEqual(context.roomGroup, previous);
+  assert.equal(state.scene.children.length, 1);
+  assert.equal(state.scene.children[0], context.roomGroup);
+  assert.equal(previous.parent, null);
+  assert.equal(state.disposed, 1);
+});
+
+test('falha na construção 3D restaura o grupo anterior e libera o staging', () => {
+  const { context, state } = makeRoomContext();
+  state.failBuild = true;
+  assert.throws(() => context.buildRoomTransaction(), /simulated room builder error/);
+  assert.equal(context.roomGroup, state.initialRoom);
+  assert.deepEqual(state.scene.children, [state.initialRoom]);
+  assert.equal(state.initialRoom.parent, state.scene);
+  assert.equal(state.disposed, 1);
+});
+
+test('falha parcial ao adicionar novo grupo 3D não perde a sala anterior', () => {
+  const { context, state } = makeRoomContext();
+  state.failSceneAddAfterAttach = true;
+  assert.throws(() => context.buildRoomTransaction(), /simulated scene add error/);
+  assert.equal(context.roomGroup, state.initialRoom);
+  assert.deepEqual(state.scene.children, [state.initialRoom]);
+  assert.equal(state.initialRoom.parent, state.scene);
+  assert.equal(state.disposed, 1);
+});
+
+test('falha ao remover grupo antigo restaura-o após a troca 3D', () => {
+  const { context, state } = makeRoomContext();
+  state.failSceneRemoveAfterDetach = true;
+  assert.throws(() => context.buildRoomTransaction(), /simulated scene remove error/);
+  assert.equal(context.roomGroup, state.initialRoom);
+  assert.deepEqual(state.scene.children, [state.initialRoom]);
+  assert.equal(state.initialRoom.parent, state.scene);
+  assert.equal(state.disposed, 1);
+});
+
+test('falha de reconstrução da sala reverte dimensões, cores e posição do jogador', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const oldObjects = APP.objects;
+  const oldSelected = APP.selected;
+  state.failBuild = true;
+  const payload = validRoom({ roomW: 9, roomD: 8, roomH: 3.2, wallColor: '#112233', player: { x: 1, z: -1, yaw: 2, pitch: -0.2 } });
+  assert.throws(() => context.applyRoomData(payload), /simulated room builder error/);
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.roomD, 12);
+  assert.equal(APP.roomH, 2.8);
+  assert.equal(APP.wallColor, '#e8e0d0');
+  assert.equal(APP.floorColor, '#8a6a3a');
+  assert.equal(APP.ceilColor, '#f0f0f0');
+  assert.deepEqual([APP.player.pos.x, APP.player.pos.y, APP.player.pos.z, APP.player.yaw, APP.player.pitch], [0, 1.6, 0, 0, 0]);
+  assert.equal(APP.objects, oldObjects);
+  assert.equal(APP.selected, oldSelected);
+  assert.equal(state.clearCalls, 0);
+  assert.equal(state.updateCalls, 0);
+  assert.deepEqual(objectsGroup.children, oldObjects);
+  assert.equal(context.roomGroup, state.initialRoom);
+  assert.deepEqual(state.scene.children, [state.initialRoom]);
+  assert.equal(state.disposed, 2);
+});
+
+console.log('Passed ' + passed + ' 3D transaction groups.');
