@@ -102,3 +102,51 @@ test('rejects non-printable and non-ASCII quality characters', () => {
   assert.throws(() => parseFASTQ('@r\nA\n+\n\u007f\n'), /printable ASCII 33-126/);
   assert.throws(() => parseFASTQ('@r\nA\n+\né\n'), /printable ASCII 33-126/);
 });
+
+test('preserves sequence and quality alignment across a fixed-seed wrapped corpus', () => {
+  let state = 0x17dec202;
+  const next = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state;
+  };
+  const bases = 'ACGTURYSWKMBDHVN';
+  const wrap = (value, width) => {
+    const parts = [];
+    for (let offset = 0; offset < value.length; offset += width) {
+      parts.push(value.slice(offset, offset + width));
+    }
+    return parts;
+  };
+
+  for (let sample = 0; sample < 200; sample += 1) {
+    const eol = next() % 2 === 0 ? '\n' : '\r\n';
+    const lines = [];
+    const expected = [];
+    const recordCount = 1 + (next() % 4);
+
+    for (let record = 0; record < recordCount; record += 1) {
+      const length = 1 + (next() % 128);
+      let sequence = '';
+      let qualities = '';
+      for (let index = 0; index < length; index += 1) {
+        const base = bases[next() % bases.length];
+        sequence += next() % 2 === 0 ? base : base.toLowerCase();
+        qualities += String.fromCharCode(33 + (next() % 94));
+      }
+      const title = `sample${sample}_${record} note${next() % 100000}`;
+      lines.push(`@${title}`);
+      lines.push(...wrap(sequence, 1 + (next() % 31)));
+      lines.push(next() % 2 === 0 ? `+${title}` : '+');
+      lines.push(...wrap(qualities, 1 + (next() % 37)));
+      expected.push({
+        id: title.split(/\s+/)[0],
+        sequence: sequence.toUpperCase(),
+        qualities,
+        qscores: Array.from(qualities, (character) => character.charCodeAt(0) - 33),
+      });
+    }
+
+    const text = lines.join(eol) + (next() % 2 === 0 ? eol : '');
+    assert.deepEqual(parseFASTQ(text), expected, `fixed-seed sample ${sample}`);
+  }
+});
