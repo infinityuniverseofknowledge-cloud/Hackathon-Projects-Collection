@@ -114,6 +114,50 @@ test("HTML validator requires a whole household size from 1 through 20", () => {
   }
 });
 
+test("HTML validator requires total waste when diverted waste is provided", () => {
+  for (const waste_diverted_kg of [0, 10]) {
+    const errors = errorsFor({ ...validInputs(), waste_kg: null, waste_diverted_kg });
+    assert.ok(errors.some((error) => error.includes("requires total waste")), String(waste_diverted_kg));
+    const omitted = { waste_diverted_kg, household_size: 1 };
+    assert.ok(errorsFor(omitted).some((error) => error.includes("requires total waste")), "omitted total");
+  }
+  for (const waste_kg of [0, 10]) {
+    const errors = errorsFor({ ...validInputs(), waste_kg, waste_diverted_kg: null });
+    assert.ok(errors.some((error) => error.includes("requires a diverted amount")), String(waste_kg));
+  }
+  assert.deepEqual(errorsFor({ ...validInputs(), waste_kg: 0, waste_diverted_kg: 0 }), []);
+});
+
+test("calculate rejects unpaired waste inputs and leaves assessment state untouched", () => {
+  for (const [waste, diverted, expected] of [
+    ["", "10", /requires total waste/],
+    ["10", "", /requires a diverted amount/],
+  ]) {
+    const elements = {
+      inEnergy: { value: "" },
+      inWater: { value: "" },
+      inWaste: { value: waste },
+      inDiverted: { value: diverted },
+      inTransport: { value: "" },
+      inHousehold: { value: "1" },
+      errors: { innerHTML: "", style: {} },
+    };
+    const state = { inputs: null, emissions: null, score: null, recommendations: [], history: [] };
+    const calculate = vm.runInNewContext(
+      `${factorsSource[0]}\n${readNumSource}\n${validateSource}\n${calcEmissionsSource}\n${calculateSource}\ncalculate`,
+      { $: (id) => elements[id], state, esc: (value) => value, playSound: () => {} },
+    );
+
+    calculate();
+
+    assert.equal(elements.errors.style.display, "block");
+    assert.match(elements.errors.innerHTML, expected);
+    assert.equal(state.inputs, null);
+    assert.equal(state.emissions, null);
+    assert.equal(state.history.length, 0);
+  }
+});
+
 test("HTML validator rejects diverted waste above total and empty assessments", () => {
   const wasteErrors = errorsFor({ ...validInputs(), waste_kg: 2, waste_diverted_kg: 3 });
   assert.ok(wasteErrors.some((error) => error.includes("cannot exceed")));
