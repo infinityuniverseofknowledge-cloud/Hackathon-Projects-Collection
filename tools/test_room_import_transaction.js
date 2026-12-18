@@ -56,7 +56,8 @@ function makeRoomContext() {
   const state = {
     clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [],
     sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0,
-    failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false
+    failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false,
+    failObjectAddAfterAttachAt: null
   };
   function makeGroup() {
     return {
@@ -111,7 +112,11 @@ function makeRoomContext() {
   };
   const objectsGroup = {
     children: [oldObject],
-    add(object) { this.children.push(object); state.objectAdds += 1; },
+    add(object) {
+      this.children.push(object);
+      state.objectAdds += 1;
+      if (state.failObjectAddAfterAttachAt === state.objectAdds) throw new Error('simulated object group add error');
+    },
     remove(object) { const index = this.children.indexOf(object); if (index !== -1) this.children.splice(index, 1); }
   };
   function makeObject() {
@@ -240,6 +245,34 @@ test('falha de reconstrução da sala reverte dimensões, cores e posição do j
   assert.deepEqual(objectsGroup.children, oldObjects);
   assert.equal(context.roomGroup, state.initialRoom);
   assert.deepEqual(state.scene.children, [state.initialRoom]);
+  assert.equal(state.disposed, 2);
+});
+
+test('falha ao anexar objeto importado mantém intacta a sala anterior', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const oldObjects = APP.objects;
+  const oldSelected = APP.selected;
+  state.failObjectAddAfterAttachAt = 2;
+  const payload = validRoom({
+    roomW: 9, roomD: 8, roomH: 3.2, wallColor: '#112233', player: { x: 1, z: -1, yaw: 2, pitch: -0.2 },
+    objects: [
+      { def: { name: 'Cadeira', type: 'chair', color: '#aabbcc', w: 1, h: 1, d: 1 }, pos: [1, 0, 2], rotY: Math.PI / 4, scale: 1 },
+      { def: { name: 'Mesa', type: 'box', color: '#123456', w: 0.5, h: 0.5, d: 0.5 }, pos: [-1, 0, -2], rotY: 0, scale: 1 }
+    ]
+  });
+  assert.throws(() => context.applyRoomData(payload), /simulated object group add error/);
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.roomD, 12);
+  assert.equal(APP.roomH, 2.8);
+  assert.equal(APP.wallColor, '#e8e0d0');
+  assert.deepEqual([APP.player.pos.x, APP.player.pos.y, APP.player.pos.z, APP.player.yaw, APP.player.pitch], [0, 1.6, 0, 0, 0]);
+  assert.equal(APP.objects, oldObjects);
+  assert.equal(APP.selected, oldSelected);
+  assert.equal(state.buildCalls, 0);
+  assert.equal(state.clearCalls, 0);
+  assert.equal(state.updateCalls, 0);
+  assert.deepEqual(objectsGroup.children, oldObjects);
+  assert.equal(state.objectAdds, 2);
   assert.equal(state.disposed, 2);
 });
 
