@@ -18,8 +18,10 @@ from compare_remote_file import (  # noqa: E402
 
 
 class FakeResponse:
-    def __init__(self, body):
+    def __init__(self, body, *, max_chunk=None):
         self.body = body
+        self.offset = 0
+        self.max_chunk = max_chunk
 
     def __enter__(self):
         return self
@@ -28,7 +30,15 @@ class FakeResponse:
         return False
 
     def read(self, limit=-1):
-        return self.body if limit < 0 else self.body[:limit]
+        remaining = len(self.body) - self.offset
+        if limit < 0:
+            limit = remaining
+        if self.max_chunk is not None:
+            limit = min(limit, self.max_chunk)
+        end = self.offset + min(limit, remaining)
+        chunk = self.body[self.offset:end]
+        self.offset = end
+        return chunk
 
 
 def api_payload(data, *, reported_sha=None, kind="file", encoding="base64"):
@@ -71,6 +81,16 @@ class ComparatorTests(unittest.TestCase):
         self.assertIn("application/vnd.github+json", seen["headers"]["accept"])
         self.assertNotIn("authorization", seen["headers"])
 
+    def test_short_reads_without_content_length_parse_full_api_response(self):
+        data = b"streamed response bytes"
+        response = FakeResponse(api_payload(data), max_chunk=11)
+        remote_bytes, remote_sha = fetch_remote_file(
+            "example-org", "example-repo", "main", "index.html",
+            opener=lambda request, timeout: response,
+        )
+        self.assertEqual(remote_bytes, data)
+        self.assertEqual(remote_sha, git_blob_sha(data))
+
     def test_stale_local_file_is_reported_as_mismatch(self):
         remote = b"new remote html"
         local = b"stale local html"
@@ -86,6 +106,17 @@ class ComparatorTests(unittest.TestCase):
                 opener=lambda request, timeout: FakeResponse(
                     api_payload(data, reported_sha="0" * 40)
                 ),
+            )
+
+    def test_incomplete_http_response_is_reported_safely(self):
+        from http.client import IncompleteRead
+
+        def fail_open(request, timeout):
+            raise IncompleteRead(b"partial", expected=100)
+
+        with self.assertRaisesRegex(CompareError, "incomplete or malformed"):
+            fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html", opener=fail_open
             )
 
     def test_rejects_non_object_json_and_invalid_blob_sha(self):
