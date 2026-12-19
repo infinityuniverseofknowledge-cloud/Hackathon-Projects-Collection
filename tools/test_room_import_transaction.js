@@ -174,15 +174,6 @@ function validRoom(overrides = {}) {
   }, overrides);
 }
 
-function validRoom(overrides = {}) {
-  return Object.assign({
-    version: 2, roomW: 10, roomD: 12, roomH: 3,
-    wallColor: '#ffffff', floorColor: '#123456', ceilColor: '#abcdef',
-    player: { x: 0, z: 0, yaw: 1, pitch: 0.2 },
-    objects: [{ def: { name: 'Cadeira', type: 'chair', color: '#aabbcc', w: 1, h: 1, d: 1 }, pos: [1, 0, 2], rotY: Math.PI / 4, scale: 1 }]
-  }, overrides);
-}
-
 test('troca 3D bem-sucedida instala novo grupo e libera o anterior', () => {
   const { context, state } = makeRoomContext();
   const previous = state.initialRoom;
