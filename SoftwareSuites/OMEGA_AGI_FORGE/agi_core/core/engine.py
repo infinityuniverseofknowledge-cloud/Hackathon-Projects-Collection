@@ -8,12 +8,13 @@ from perception.encoder import MultiModalEncoder
 from reasoning.symbolic_motor import SymbolicMotor
 
 class AGIEngine:
-    def __init__(self, dim=128):
+    def __init__(self, dim=128, seed=42):
         self.dim = dim
-        self.encoder = MultiModalEncoder(dim)
+        rng = np.random.RandomState(seed)
+        self.encoder = MultiModalEncoder(dim, rng=rng)
         self.memory = AssociativeGraph(dim)
         self.reasoner = SymbolicMotor(self.memory)
-        self.brain = AHANet(input_dim=dim, hidden=256, output=dim)
+        self.brain = AHANet(input_dim=dim, hidden=256, output=dim, rng=rng)
 
     def perceive(self, raw_input: str):
         vec = self.encoder.encode(raw_input)
