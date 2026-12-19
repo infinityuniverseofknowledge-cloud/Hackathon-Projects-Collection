@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_FILE_BYTES = 1_000_000
+READ_CHUNK_BYTES = 64 * 1024
 
 
 class CompareError(Exception):
@@ -55,6 +56,24 @@ def _validate_pages_url(owner: str, repo: str, url: str):
     if any(segment == "" for segment in segments[1:-1]):
         raise CompareError("published URL path contains an empty segment")
     return parts
+
+
+def _read_bounded_response(response, max_bytes: int, description: str) -> bytes:
+    """Read a streaming response to EOF without trusting one read to be complete."""
+    chunks = []
+    total = 0
+    while True:
+        limit = min(READ_CHUNK_BYTES, max_bytes + 1 - total)
+        chunk = response.read(limit)
+        if not isinstance(chunk, bytes):
+            raise CompareError(f"{description} returned non-byte content")
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise CompareError(f"{description} exceeded the size limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _declared_content_length(headers) -> Optional[int]:
@@ -122,7 +141,7 @@ def fetch_published_page(
             if content_encoding not in ("", "identity"):
                 raise CompareError("Published endpoint returned an unsupported content encoding")
             content_length = _declared_content_length(headers)
-            page_bytes = response.read(MAX_FILE_BYTES + 1)
+            page_bytes = _read_bounded_response(response, MAX_FILE_BYTES, "Published page")
             if content_length is not None and len(page_bytes) != content_length:
                 raise CompareError("Published page body length did not match Content-Length")
     except HTTPError as exc:
