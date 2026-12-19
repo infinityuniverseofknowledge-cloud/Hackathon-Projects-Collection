@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import sys
+from http.client import HTTPException
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 from urllib.error import HTTPError, URLError
@@ -20,10 +21,29 @@ from urllib.request import Request, urlopen
 
 MAX_FILE_BYTES = 1_000_000
 MAX_API_RESPONSE_BYTES = 1_500_000
+READ_CHUNK_BYTES = 64 * 1024
 
 
 class CompareError(Exception):
     """A safe, user-actionable comparison failure."""
+
+
+def _read_bounded_response(response, max_bytes: int, description: str) -> bytes:
+    """Read a streaming response to EOF without trusting one read to be complete."""
+    chunks = []
+    total = 0
+    while True:
+        limit = min(READ_CHUNK_BYTES, max_bytes + 1 - total)
+        chunk = response.read(limit)
+        if not isinstance(chunk, bytes):
+            raise CompareError(f"{description} returned non-byte content")
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise CompareError(f"{description} exceeded the size limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def git_blob_sha(data: bytes) -> str:
@@ -63,7 +83,11 @@ def fetch_remote_file(
     open_url = opener or urlopen
     try:
         with open_url(request, timeout=15) as response:
-            payload_bytes = response.read(MAX_API_RESPONSE_BYTES + 1)
+            payload_bytes = _read_bounded_response(
+                response, MAX_API_RESPONSE_BYTES, "GitHub API response"
+            )
+    except HTTPException:
+        raise CompareError("GitHub API response was incomplete or malformed") from None
     except HTTPError as exc:
         raise CompareError(f"GitHub API returned HTTP {exc.code}") from None
     except URLError as exc:
