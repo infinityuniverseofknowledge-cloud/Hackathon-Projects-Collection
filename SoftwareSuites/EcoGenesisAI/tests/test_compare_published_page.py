@@ -21,8 +21,11 @@ URL = f"https://{OWNER}.github.io/{REPO}/SoftwareSuites/EcoGenesisAI/"
 
 class FakeResponse:
     def __init__(self, body, *, status=200, content_type="text/html; charset=utf-8",
-                 content_encoding="", content_length=None, final_url=URL):
+                 content_encoding="", content_length=None, final_url=URL, max_chunk=None):
         self.body = body
+        self.offset = 0
+        self.read_calls = 0
+        self.max_chunk = max_chunk
         self.status = status
         self.headers = {"Content-Type": content_type, "Content-Encoding": content_encoding}
         if content_length is not None:
@@ -39,7 +42,16 @@ class FakeResponse:
         return self.final_url
 
     def read(self, limit=-1):
-        return self.body if limit < 0 else self.body[:limit]
+        self.read_calls += 1
+        remaining = len(self.body) - self.offset
+        if limit < 0:
+            limit = remaining
+        if self.max_chunk is not None:
+            limit = min(limit, self.max_chunk)
+        end = self.offset + min(limit, remaining)
+        chunk = self.body[self.offset:end]
+        self.offset = end
+        return chunk
 
 
 class PublishedPageComparatorTests(unittest.TestCase):
@@ -116,6 +128,22 @@ class PublishedPageComparatorTests(unittest.TestCase):
                     str(local), OWNER, REPO, URL,
                     opener=lambda request, timeout: response,
                 )
+
+    def test_short_reads_without_content_length_consume_full_body(self):
+        body = b"candidate prefix plus an unseen tail"
+        candidate_prefix = b"candidate prefix"
+        response = FakeResponse(body, max_chunk=len(candidate_prefix))
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "candidate.html"
+            local.write_bytes(candidate_prefix)
+            local_sha, page_sha, matched = compare_published_page(
+                str(local), OWNER, REPO, URL,
+                opener=lambda request, timeout: response,
+            )
+        self.assertFalse(matched)
+        self.assertEqual(local_sha, git_blob_sha(candidate_prefix))
+        self.assertEqual(page_sha, git_blob_sha(body))
+        self.assertGreater(response.read_calls, 1)
 
     def test_incomplete_http_response_is_reported_safely(self):
         from http.client import IncompleteRead
