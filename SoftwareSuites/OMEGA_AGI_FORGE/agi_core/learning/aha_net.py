@@ -10,16 +10,18 @@
 import numpy as np
 
 class AHANet:
-    def __init__(self, input_dim=128, hidden=256, output=128, heads=4, lr=1e-3):
+    def __init__(self, input_dim=128, hidden=256, output=128, heads=4, lr=1e-3,
+                 seed=42, rng=None):
         self.dim_in, self.hid, self.dim_out = input_dim, hidden, output
         self.heads = heads
         self.lr = lr
+        rng = rng if rng is not None else np.random.RandomState(seed)
 
         # Pesos (Xavier)
-        self.Wq = np.random.randn(heads, input_dim, hidden // heads) * np.sqrt(2.0/input_dim)
-        self.Wk = np.random.randn(heads, input_dim, hidden // heads) * np.sqrt(2.0/input_dim)
-        self.Wv = np.random.randn(heads, input_dim, hidden // heads) * np.sqrt(2.0/input_dim)
-        self.Wo = np.random.randn(hidden, output) * np.sqrt(2.0/hidden)
+        self.Wq = rng.randn(heads, input_dim, hidden // heads) * np.sqrt(2.0/input_dim)
+        self.Wk = rng.randn(heads, input_dim, hidden // heads) * np.sqrt(2.0/input_dim)
+        self.Wv = rng.randn(heads, input_dim, hidden // heads) * np.sqrt(2.0/input_dim)
+        self.Wo = rng.randn(hidden, output) * np.sqrt(2.0/hidden)
 
         # Traços Hebbianos (memória de curto prazo dos pesos)
         self.hebb_trace = np.zeros_like(self.Wo)
