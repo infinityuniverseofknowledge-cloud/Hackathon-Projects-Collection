@@ -14,7 +14,7 @@ export default function HomePage() {
             href="/dashboard"
             className="px-4 py-2 rounded bg-gradient-to-br from-[#00ff9d] to-[#00ccff] text-[#020806] font-bold hover:shadow-lg hover:shadow-[#00ff9d]/40 transition"
           >
-            Launch →
+            Open prototype
           </Link>
         </div>
       </nav>
@@ -22,34 +22,34 @@ export default function HomePage() {
       <section className="flex-1 flex flex-col items-center justify-center text-center px-6 py-24">
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#00ff9d]/40 bg-[#00ff9d]/10 text-[#5cffbb] font-mono text-[10px] tracking-[2.5px] uppercase mb-8">
           <span className="w-1.5 h-1.5 rounded-full bg-[#ffbb00] shadow-[0_0_12px_#ffbb00]" />
-          Bioinformatics Workbench · v1.0
+          Experimental bioinformatics prototype
         </div>
         <h1 className="font-display font-black text-6xl md:text-8xl tracking-[6px] mb-6 gradient-text">
           HELIX PRO
         </h1>
         <p className="text-xl md:text-2xl text-[#8a95b8] max-w-3xl mb-12 italic">
-          Production-grade bioinformatics. Real algorithms. Modern UI. Deploy in 5 minutes.
+          Experimental sequence-analysis prototype. Not clinically validated or intended for production use.
         </p>
         <div className="flex flex-wrap justify-center gap-4 mb-16">
           <Link
             href="/dashboard"
             className="px-8 py-4 rounded bg-gradient-to-br from-[#00ff9d] to-[#00ccff] text-[#020806] font-bold tracking-widest uppercase text-sm hover:-translate-y-0.5 transition"
           >
-            🧬 Enter Workbench
+            🧬 Explore prototype
           </Link>
           <Link
             href="/pricing"
             className="px-8 py-4 rounded border border-[#2a5240] text-[#8a95b8] font-mono tracking-widest uppercase text-sm hover:border-[#b366ff] hover:text-[#cc99ff] transition"
           >
-            ↓ See Pricing
+            ↓ See example plans
           </Link>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-3xl w-full">
           {[
-            ['12', 'Algorithms'],
-            ['30', 'Enzymes'],
-            ['6', 'Genetic codes'],
-            ['100%', 'TypeScript'],
+            ['Experimental', 'Prototype status'],
+            ['Sanger / Phred+33', 'FASTQ profile'],
+            ['Selected', 'Test coverage'],
+            ['Not validated', 'Clinical use'],
           ].map(([v, l]) => (
             <div key={l} className="text-center">
               <div className="font-display font-black text-3xl text-[#00ff9d]">{v}</div>
@@ -62,15 +62,18 @@ export default function HomePage() {
       <section className="px-6 md:px-12 py-24 border-t border-[#1a3328]/60">
         <div className="max-w-6xl mx-auto">
           <h2 className="font-display font-black text-3xl tracking-[3px] gradient-text text-center mb-16">
-            Real Algorithms
+            Implemented methods
           </h2>
+          <p className="text-center text-sm text-[#8a95b8] max-w-2xl mx-auto mb-8">
+            Method names and citations are not evidence of scientific, clinical, or production validation.
+          </p>
           <div className="grid md:grid-cols-3 gap-6">
             {[
               ['Alignment', 'Gotoh affine gap · BLOSUM62 · Smith-Waterman'],
               ['CRISPR', 'Doench 2014 on-target · CFD off-target · PAM NGG'],
               ['Primers', 'SantaLucia 1998 nearest-neighbor Tm'],
               ['Translation', '6 genetic codes · ORF finder · 6 frames'],
-              ['Restriction', '30 real enzymes · cut sites'],
+              ['Restriction', '30 enzyme entries · cut sites'],
               ['Motif', 'Position weight matrix · information content'],
             ].map(([t, d]) => (
               <div
