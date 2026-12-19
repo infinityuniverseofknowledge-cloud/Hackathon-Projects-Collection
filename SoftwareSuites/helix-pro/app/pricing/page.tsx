@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { PLANS } from '@/lib/stripe/plans';
 
 export default function PricingPage() {
@@ -8,7 +7,10 @@ export default function PricingPage() {
         <h1 className="font-display font-black text-4xl tracking-[3px] gradient-text text-center mb-4">
           Pricing
         </h1>
-        <p className="text-center text-[#8a95b8] mb-16 italic">Start free. Upgrade when you need more.</p>
+        <p className="text-center text-[#8a95b8] mb-4 italic">Illustrative prototype plans only.</p>
+        <p className="text-center text-[#8a95b8] mb-16 max-w-2xl mx-auto">
+          Amounts and features are unverified examples, not an offer, active service, or approved billing terms.
+        </p>
 
         <div className="grid md:grid-cols-3 gap-6">
           {Object.entries(PLANS).map(([id, plan]) => (
@@ -23,7 +25,7 @@ export default function PricingPage() {
             >
               {id === 'pro' && (
                 <div className="text-[10px] font-mono tracking-[2px] text-[#ffbb00] uppercase mb-2">
-                  ★ Most popular
+                  ★ Featured example
                 </div>
               )}
               <div className="font-display font-bold text-2xl mb-2">{plan.name}</div>
@@ -40,17 +42,14 @@ export default function PricingPage() {
                   </li>
                 ))}
               </ul>
-              <Link
-                href={id === 'free' ? '/dashboard' : '/api/stripe/checkout?plan=' + id}
-                className={
-                  'block text-center py-3 rounded font-bold tracking-widest uppercase text-xs transition ' +
-                  (id === 'pro'
-                    ? 'bg-gradient-to-br from-[#00ff9d] to-[#00ccff] text-[#020806] hover:-translate-y-0.5'
-                    : 'border border-[#2a5240] text-[#8a95b8] hover:border-[#00ff9d]')
-                }
+              <div
+                className="block text-center py-3 rounded border border-[#2a5240] text-[#8a95b8] font-bold tracking-widest uppercase text-xs opacity-60 cursor-not-allowed"
+                role="note"
+                aria-disabled="true"
+                title="Prototype preview only"
               >
-                {id === 'free' ? 'Start free' : 'Upgrade →'}
-              </Link>
+                Preview only
+              </div>
             </div>
           ))}
         </div>
