@@ -6,15 +6,16 @@ import numpy as np
 import hashlib
 
 class MultiModalEncoder:
-    def __init__(self, dim=128):
+    def __init__(self, dim=128, seed=42, rng=None):
         self.dim = dim
-        np.random.seed(42)
-        self.proj = np.random.randn(dim, dim) * 0.1
+        self._rng = rng if rng is not None else np.random.RandomState(seed)
+        self.proj = self._rng.randn(dim, dim) * 0.1
 
     def _hash_embed(self, token):
-        h = int(hashlib.sha256(token.encode()).hexdigest(), 16)
-        np.random.seed(h % (2**32))
-        return np.random.randn(self.dim)
+        digest = hashlib.sha256(token.encode("utf-8")).digest()
+        token_seed = int.from_bytes(digest[-4:], byteorder="big")
+        token_rng = np.random.RandomState(token_seed)
+        return token_rng.randn(self.dim)
 
     def encode(self, text: str) -> np.ndarray:
         tokens = text.lower().split()
