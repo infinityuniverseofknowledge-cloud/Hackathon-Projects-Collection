@@ -29,6 +29,12 @@ A correção lê repetidamente em blocos limitados de 64 KiB até EOF, conserva 
 - Ambiente observado: Python 3.14.4, Node.js 20.19.2.
 - Comparações Contents API e Pages acima foram leituras públicas; o app EcoGenesis não foi alterado. Não houve teste em navegador, revisão visual, CI aprovada, merge ou deployment. PR #10 tinha zero check runs no estado consultado; isso não significa CI aprovada.
 
+## Branches EcoGenesis paralelas e teste de integração
+
+A listagem atual tem 12 PRs abertos; só #4 e #10 são PRs EcoGenesis. Também existem três branches remotas EcoGenesis sem PR aberto nesta lista: `evolution/ecogenesis-diverted-waste-validation-20261216t1` (head `15dfbef02beff898486a0024ae13a345e1412e70`), `evolution/ecogenesis-waste-pair-20261218t1` (`3e98bf73e3266b866be13a13875dbf29cd9a5eee`) e `evolution/ecogenesis-waste-requires-total-20261215t1` (`af5ba6be48bdb7a41c578acb92e2aee0bc53abe7`). Comparadas a `main`, as duas primeiras e a última tocam `compare_remote_file.py` e seu teste; `waste-pair` também toca `compare_published_page.py` e seu teste. Os blobs existentes nessas branches diferem dos blobs atuais do PR #10.
+
+Fiz apenas um dry-run local: `git apply --check` do patch dos quatro comparadores/testes do PR #10 sobre cópias dos arquivos destas branches retornou 0 para o comparador Contents API nas três e para Pages no `waste-pair`. Isso prova que os hunks deste patch específico se aplicam aos arquivos consultados, não que a integração integral das branches seja segura. Nenhuma dessas branches foi alterada; a reconciliação do conjunto completo ainda é necessária antes de qualquer merge.
+
 ## Estado permanente e coordenação de PRs
 
 - `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` não foi encontrado em `main`, no PR #10, na branch `evolution/global-20261207` do PR #2 nem na branch/head atual do PR #4. Nenhum arquivo foi inventado.
