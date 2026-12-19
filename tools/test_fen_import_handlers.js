@@ -109,6 +109,25 @@ test('FEN inválido não substitui a posição nem limpa o estado do jogo', () =
   assert.equal(input.value, '8/8/8/8/8/8/8/8 w - - 0');
 });
 
+test('FEN Unicode inválido preserva jogo e editor', () => {
+  const unicodeFen = 'K7/8/8/8/8/8/8/8 w - - 0 1';
+  const game = makeFenUiContext(unicodeFen);
+  const gameHistory = game.GAME.moveHistory;
+  game.context.loadFEN();
+  assert.equal(game.GAME.board, game.oldBoard);
+  assert.equal(game.GAME.moveHistory, gameHistory);
+  assert.equal(game.state.renderBoard, 0);
+  assert.equal(game.state.toasts.at(-1).kind, 'error');
+  assert.equal(game.input.value, unicodeFen);
+
+  const editor = makeFenUiContext(unicodeFen, 'editorFen');
+  editor.context.loadFENFromEditor();
+  assert.equal(editor.GAME.board, editor.oldBoard);
+  assert.equal(editor.state.renderEditor, 0);
+  assert.equal(editor.state.toasts.at(-1).kind, 'error');
+  assert.equal(editor.input.value, unicodeFen);
+});
+
 test('FEN válido passa pelo handler e reinicia o histórico da partida', () => {
   const { context, GAME, oldBoard, state } = makeFenUiContext(startFen);
   context.loadFEN();
