@@ -1,47 +1,44 @@
-# Deployment Guide
+# Isolated test setup (not production deployment)
 
-## 1. Supabase
+HELIX PRO is an experimental prototype. This guide does not establish production readiness, scientific or clinical validation, security/privacy compliance, or approval to publish or deploy. Do not use patient data, real genomic data, production credentials, or live payment configuration. No external project or deployment has been changed by this repository update.
 
-1. Create project at https://app.supabase.com
-2. Copy Project URL, anon key, service_role key from Settings > API
-3. Link and push schema:
+## Billing safety boundary
 
-    npx supabase link --project-ref <your-ref>
+The pricing-page buttons are disabled, but `app/api/stripe/checkout` remains directly reachable and can create a checkout session when a user is authenticated and valid Stripe price IDs are configured. The webhook currently logs database-update errors and still returns `received`. Neither path has been verified end to end here. Do not configure live billing or deploy these routes until they receive isolated test-mode, security, and failure-path review.
+
+## 1. Environment variables
+
+From this directory, copy the checked-in blank template:
+
+    cp .env.example .env.local
+
+Fill values only from isolated test projects. Keep `.env.local` private and untracked. Never commit service-role keys, Stripe secrets, or production credentials. See `../README.md` for the limited local quick start.
+
+## 2. Supabase test project
+
+If testing database migrations, create a separate disposable Supabase project, inspect each migration and its RLS policies, and verify the project reference before linking. The command below writes schema changes to the linked remote project; do not run it against production or a project containing personal/health data.
+
+    npx supabase link --project-ref <isolated-test-ref>
     npx supabase db push
 
-## 2. Stripe
+This repository does not verify that the schema, access policies, or application security are production-safe.
 
-1. Create products at https://dashboard.stripe.com/products
-   - Pro Monthly (29 EUR) — copy price_... ID
-   - Pro Yearly (290 EUR) — copy price_... ID
-   - Team Monthly (99 EUR) — copy price_... ID
-   - Team Yearly (990 EUR) — copy price_... ID
+## 3. Stripe test mode only
 
-2. Setup webhook:
-   - URL: https://your-domain.vercel.app/api/stripe/webhook
-   - Events: checkout.session.completed, customer.subscription.updated, customer.subscription.deleted
-   - Copy whsec_... secret into .env.local
+The example plan labels, amounts, and price-ID variables in this prototype are unapproved placeholders, not an offer or financial commitment. Do not create products or configure live prices from this document. If separately authorized to test the integration, use Stripe test mode and test credentials only; never put live secrets in `.env.local` or in Git.
 
-## 3. Vercel
+The webhook implementation and entitlement handling have not been security- or reliability-reviewed. A test-mode integration is not evidence of safe production billing.
 
-1. Push to GitHub
-2. Import at https://vercel.com/new
-3. Add env vars from .env.example
-4. Deploy
+## 4. Hosting
 
-## 4. Custom domain
+No live or public deployment is approved by this guide. Do not deploy this prototype until the scientific, security, privacy, legal, operational, and commercial reviews are complete and publication is separately authorized. A Vercel account, successful build, or hosted page would not establish those reviews.
 
-Vercel > Settings > Domains > add your domain.
+## 5. Compliance and sensitive data
 
-## 5. HIPAA (enterprise only)
+No HIPAA, SOC 2, privacy, or other compliance status is established by this code. A cloud provider's certifications or a possible business associate agreement would not, by themselves, establish application compliance. Do not process PHI or other sensitive personal/genomic data with this prototype. Independent technical, legal, and privacy review is required before any regulated use.
 
-- Supabase Enterprise (SOC2 + HIPAA BAA)
-- Stripe BAA if storing PHI
-- Enable Supabase audit logging
-- Set AUDIT_LOG_ENABLED=true
-
-## Local dev
+## Local development
 
     npm run dev
-    npm run stripe:listen
-    npm test
+
+The full Vitest suite and TypeScript typecheck require the declared development dependencies. They were not run as part of the documentation-only validation described in the evolution checkpoint.
