@@ -91,6 +91,12 @@ test('FEN com en passant válido para o turno', () => {
   assert.equal(board.fullmove, 7);
 });
 
+test('FEN aceita letras ASCII e rejeita equivalente Unicode', () => {
+  assert.equal(chess.fenToBoard('k7/8/8/8/8/8/8/8 w - - 0 1').squares[0], -6);
+  assert.equal(chess.fenToBoard('K7/8/8/8/8/8/8/8 w - - 0 1').squares[0], 6);
+  assert.throws(() => chess.fenToBoard('K7/8/8/8/8/8/8/8 w - - 0 1'), /Bad piece/);
+});
+
 test('FEN rejeita campos, casas, metadados e contadores inválidos', () => {
   const invalid = [
     '8/8/8/8/8/8/8/8 w - -',
