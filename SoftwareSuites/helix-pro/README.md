@@ -1,32 +1,26 @@
-# HELIX PRO
+# HELIX PRO (experimental)
 
-> Production-grade bioinformatics workbench — real algorithms, modern UI, ready to deploy.
+> Experimental bioinformatics prototype. Not clinically validated and not intended for production deployment, diagnosis, treatment decisions, or regulated laboratory workflows. Algorithm references are not evidence of implementation correctness or suitability.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new)
+This repository contains application, sequence-analysis, authentication, and billing scaffolding. It does not establish scientific validation, security review, privacy compliance, operational readiness, or an approved release. No live deployment, pricing, or service terms are authorized by this repository. The pricing page is a preview with disabled buttons; the server-side checkout endpoint remains reachable and has not been verified.
 
-## Why HELIX PRO
+## Scope and current limitations
 
-Existing tools are either **academic** (Biopython, ugly UI) or **enterprise-only**
-(Benchling at $100+/mo/seat). HELIX PRO is the missing middle: research-grade
-algorithms with a cinematic UI that students, professors, and small biotech
-teams can actually afford.
+- Algorithms and source references are included for experimentation; results have not been independently validated against a comprehensive trusted reference suite.
+- Authentication and Stripe integration are code scaffolding and have not received a security or operational audit.
+- The included tests cover selected cases only. Passing a focused test does not establish scientific or clinical validity.
+- Do not submit patient, genomic, or other sensitive data. Do not use results for diagnosis or real laboratory decisions.
 
-## Features
+## Quick start for isolated local testing
 
-- Real algorithms — Gotoh affine gap + BLOSUM62, Doench 2014 + CFD, SantaLucia 1998
-- Modern UI — Tailwind design system built for scientists
-- Auth + Billing — Supabase auth, Stripe checkout + webhooks
-- Modular — every algorithm is a tested TypeScript function in `lib/bio/`
-- 5-minute deploy — Vercel + Supabase + Stripe
+From the repository root:
 
-## Quick Start
-
-    git clone <repo>
-    cd helix-pro
+    cd SoftwareSuites/helix-pro
     npm install
     cp .env.example .env.local
-    npx supabase db push
     npm run dev
+
+Use only isolated test credentials and test data. The checked-in `.env.example` is intentionally blank. Do not commit `.env.local`, secrets, production credentials, or real personal/health data. Database schema commands are deliberately not part of this quick start; consult `docs/DEPLOY.md` before using any external service.
 
 Visit http://localhost:3000
 
@@ -34,16 +28,18 @@ Visit http://localhost:3000
 
     app/         Next.js 14 App Router (pages + API)
     components/  UI primitives + workbench + visualizers
-    lib/bio/     Algorithms (the value)
+    lib/bio/     Sequence-analysis implementations
     lib/supabase Auth + DB clients
-    lib/stripe   Payments
+    lib/stripe   Billing integration scaffolding
     supabase/    Migrations + RLS policies
-    tests/       Vitest unit tests
+    tests/       Vitest and dependency-free Node tests
 
-## Real Algorithms
+## Algorithm references (not validation)
 
-| Module      | Algorithm               | Reference                  |
-|-------------|-------------------------|----------------------------|
+The table records the methods or data sources named by the implementation. Citations are attribution, not independent verification of the code, parameterization, output quality, or suitability for a scientific use case.
+
+| Module      | Implementation label     | Reference                  |
+|-------------|--------------------------|----------------------------|
 | Alignment   | Gotoh affine gap        | Gotoh 1982                 |
 | Alignment   | Smith-Waterman          | Smith & Waterman 1981      |
 | Scoring     | BLOSUM62 (24x24)        | Henikoff & Henikoff 1992   |
@@ -52,22 +48,29 @@ Visit http://localhost:3000
 | Primers     | SantaLucia 1998 Tm      | SantaLucia 1998            |
 | Translation | 6 genetic codes + ORF   | NCBI                       |
 | Structure   | Dihedral angles (IUPAC) | IUPAC convention           |
-| Restriction | 30 real enzymes         | REBASE                     |
+| Restriction | 30 enzymes              | REBASE                     |
 
-## Pricing
+The FASTQ parser's narrower supported profile and known exclusions are documented in [`docs/FASTQ-SUPPORT.md`](docs/FASTQ-SUPPORT.md).
 
-| Plan       | Price     | Features                                      |
-|------------|-----------|-----------------------------------------------|
-| Free       | 0         | 100 API calls/mo, browser tools               |
-| Pro        | 29/mo     | Unlimited API, save projects, PDF/SVG export  |
-| Team       | 99/mo     | 5 seats, shared projects, SSO, audit log      |
-| Enterprise | Custom    | On-prem, SOC2, HIPAA BAA, SLA                 |
+## Illustrative pricing (unapproved; not an offer)
+
+Values below are unverified examples from the prototype, not active prices, an offer, or a commitment to provide a service. Compliance, service levels, and enterprise terms have not been established.
+
+| Plan       | Example value | Features shown in prototype               |
+|------------|---------------|--------------------------------------------|
+| Free       | 0             | 100 API calls/mo, browser tools             |
+| Pro        | 29/mo         | Unlimited API, save projects, PDF/SVG export|
+| Team       | 99/mo         | 5 seats, shared projects, SSO, audit log    |
+| Enterprise | Unspecified   | No compliance or SLA status established     |
 
 ## Testing
 
-    npm test
-    npm run test:coverage
-    npm run typecheck
+Focused dependency-free FASTQ tests can be run with:
+
+    node --test tests/embedded-fastq.test.cjs tests/fastq-parity.test.cjs
+    node --test tests/safety-scope.test.cjs
+
+The broader package scripts require the declared development dependencies and have not all been run in every environment. A passing test suite is not biological, clinical, security, or production validation.
 
 ## License
 
