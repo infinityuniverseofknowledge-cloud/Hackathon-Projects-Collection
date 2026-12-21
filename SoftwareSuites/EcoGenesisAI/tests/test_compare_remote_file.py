@@ -1,19 +1,27 @@
 """Unit tests for the read-only GitHub artifact comparator (stdlib only)."""
 import base64
+from contextlib import redirect_stderr
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 import tempfile
+from threading import Thread
 import unittest
+from unittest.mock import patch
+from urllib.request import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from compare_remote_file import (  # noqa: E402
     CompareError,
+    _NoGitHubApiRedirects,
     MAX_API_RESPONSE_BYTES,
     MAX_FILE_BYTES,
     compare_file,
     fetch_remote_file,
     git_blob_sha,
+    main,
 )
 
 
@@ -80,6 +88,122 @@ class ComparatorTests(unittest.TestCase):
         self.assertEqual(seen["timeout"], 15)
         self.assertIn("application/vnd.github+json", seen["headers"]["accept"])
         self.assertNotIn("authorization", seen["headers"])
+
+    def test_redirect_handler_refuses_unverified_redirect_targets(self):
+        request = Request(
+            "https://api.github.com/repos/example-org/example-repo/contents/index.html"
+        )
+        handler = _NoGitHubApiRedirects()
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(CompareError, "redirects are not followed"):
+                    handler.redirect_request(
+                        request,
+                        None,
+                        status,
+                        "Redirect",
+                        {},
+                        "https://attacker.example/payload",
+                    )
+
+    def test_cli_reports_redirect_failure_without_traceback(self):
+        class RedirectingOpener:
+            def open(self, request, timeout):
+                raise CompareError(
+                    "GitHub API redirects are not followed; verify the repository and ref"
+                )
+
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "artifact.html"
+            local.write_bytes(b"local bytes")
+            errors = StringIO()
+            with patch("compare_remote_file.build_opener", return_value=RedirectingOpener()):
+                with redirect_stderr(errors):
+                    status = main([
+                        "--local", str(local),
+                        "--owner", "example-org",
+                        "--repo", "example-repo",
+                        "--ref", "main",
+                        "--path", "index.html",
+                    ])
+
+        self.assertEqual(status, 2)
+        self.assertIn("ERROR: GitHub API redirects are not followed", errors.getvalue())
+        self.assertNotIn("Traceback", errors.getvalue())
+
+    def test_default_fetch_builds_opener_with_redirect_guard(self):
+        data = b"verified repository bytes"
+        handlers = []
+
+        class FakeOpener:
+            def open(self, request, timeout):
+                return FakeResponse(api_payload(data))
+
+        def fake_build_opener(*configured_handlers):
+            handlers.extend(configured_handlers)
+            return FakeOpener()
+
+        with patch("compare_remote_file.build_opener", side_effect=fake_build_opener):
+            remote_bytes, remote_sha = fetch_remote_file(
+                "example-org", "example-repo", "main", "index.html"
+            )
+
+        self.assertEqual(remote_bytes, data)
+        self.assertEqual(remote_sha, git_blob_sha(data))
+        self.assertEqual(len(handlers), 1)
+        self.assertIsInstance(handlers[0], _NoGitHubApiRedirects)
+
+    def test_default_opener_does_not_follow_real_http_redirect(self):
+        class RedirectHandler(BaseHTTPRequestHandler):
+            target_hits = 0
+            redirect_status = 302
+
+            def do_GET(self):
+                if self.path.startswith(
+                    "/repos/example-org/example-repo/contents/index.html"
+                ):
+                    self.send_response(type(self).redirect_status)
+                    self.send_header("Location", "/unverified-target")
+                    self.end_headers()
+                elif self.path == "/unverified-target":
+                    type(self).target_hits += 1
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(api_payload(b"unverified bytes"))
+                else:
+                    self.send_error(404)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+        server_thread = Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            local_api = f"http://127.0.0.1:{server.server_port}"
+
+            def local_request(url, headers):
+                self.assertTrue(url.startswith("https://api.github.com/"))
+                rewritten_url = url.replace("https://api.github.com", local_api, 1)
+                return Request(rewritten_url, headers=headers)
+
+            with patch("compare_remote_file.Request", side_effect=local_request):
+                for status in (301, 302, 303, 307, 308):
+                    with self.subTest(status=status):
+                        RedirectHandler.redirect_status = status
+                        with self.assertRaisesRegex(
+                            CompareError, "redirects are not followed"
+                        ):
+                            fetch_remote_file(
+                                "example-org", "example-repo", str(status), "index.html"
+                            )
+                        self.assertEqual(RedirectHandler.target_hits, 0)
+        finally:
+            server.shutdown()
+            server_thread.join(timeout=2)
+            server.server_close()
+
+        self.assertEqual(RedirectHandler.target_hits, 0)
 
     def test_short_reads_without_content_length_parse_full_api_response(self):
         data = b"streamed response bytes"
