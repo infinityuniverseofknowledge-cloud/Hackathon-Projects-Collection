@@ -33,14 +33,18 @@ A interação limitou-se ao formulário de avaliação; não usei Share, login o
 
 Na worktree isolada, sobre o head remoto `017c4ae` mais este patch:
 
-- `python3 -m unittest discover -s SoftwareSuites/EcoGenesisAI/tests -v`: 53 testes aprovados, incluindo regressões para cinco códigos de redirect e erro CLI com código 2, sem traceback.
+- `python3 -m unittest discover -s SoftwareSuites/EcoGenesisAI/tests -v`: 54 testes aprovados, incluindo regressões para cinco códigos de redirect, erro CLI sem traceback e integração HTTP local.
 - `node --test SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js`: 9 testes aprovados.
 - `node --check SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js`: aprovado.
 - `git diff --check`: aprovado.
-- Teste adicional com servidor HTTP local real: o opener configurado recusou HTTP 302 e o endpoint redirecionado não recebeu requisição.
+- Teste de integração automatizado com `HTTPServer` local real: o opener padrão recusou HTTP 302 e o endpoint redirecionado não recebeu requisição.
 - Comparadores API e Pages executados novamente após a mudança; resultados registrados acima.
 
-Não foram executados CI remoto, build, instalação, teste de navegador do candidato, validação científica dos fatores, merge ou deployment.
+Não foram executados CI remoto, build, instalação, teste de navegador do candidato, validação científica dos fatores, merge ou deployment. O scanner GitHub Advanced Security não está habilitado neste repositório; uma varredura heurística local dos diffs conhecidos não encontrou padrões de credenciais, mas não substitui o scanner oficial.
+
+## PR do ciclo
+
+[PR #14](https://github.com/infinityuniverseofknowledge-cloud/Hackathon-Projects-Collection/pull/14) está aberto em draft, empilhado sobre o ref do PR #10 (`evolution/ecogenesis-publication-20261216t0`), com head `evolution/ecogenesis-api-redirect-guard-20261221t0`. O draft não foi integrado; reconciliar o trabalho sobreposto do PR #4 antes de qualquer merge. A última consulta antes da atualização deste teste não encontrou check runs; verificar novamente depois do envio.
 
 ## Checkpoints existentes e limites
 
