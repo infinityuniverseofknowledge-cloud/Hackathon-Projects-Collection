@@ -2693,8 +2693,8 @@ function loadRoom(){
   try{
     var raw = localStorage.getItem('roomstudio_room_v2') || localStorage.getItem('roomstudio_room');
     if(!raw){ showToast('Nenhum save encontrado'); return; }
-    applyRoomData(JSON.parse(raw));
-    showToast('Sala carregada');
+    var cleanupFailed=applyRoomData(JSON.parse(raw));
+    showToast(cleanupFailed?'Sala carregada; limpeza parcial':'Sala carregada');
   }catch(e){ showToast('Erro ao carregar'); }
 }
 
@@ -2734,8 +2734,8 @@ function importRoomFile(event){
     if(!isCurrent())return;
     try{
       if(typeof reader.result!=='string'||reader.result.length>maxBytes)throw new Error('Import file too large');
-      applyRoomData(JSON.parse(reader.result));
-      showToast('Importado');
+      var cleanupFailed=applyRoomData(JSON.parse(reader.result));
+      showToast(cleanupFailed?'Importado; limpeza parcial':'Importado');
     }catch(error){
       showToast('Erro ao importar JSON');
     }
@@ -2755,12 +2755,36 @@ function importRoomFile(event){
 }
 
 function clearRoomSilent(){
-  for(var i=APP.objects.length-1;i>=0;i--){
-    objectsGroup.remove(APP.objects[i]);
-    disposeNode(APP.objects[i]);
+  var previousObjects=APP.objects.slice();
+  var pendingObjects=Array.isArray(APP.cleanupPendingObjects)?APP.cleanupPendingObjects.slice():[];
+  for(var p=0;p<pendingObjects.length;p++){
+    if(previousObjects.indexOf(pendingObjects[p])===-1)previousObjects.push(pendingObjects[p]);
   }
-  APP.objects = [];
-  APP.selected = null;
+  var cleanupFailed=false;
+  APP.objects=[];
+  APP.cleanupPendingObjects=[];
+  APP.selected=null;
+  function isStillAttached(object){
+    var children=objectsGroup&&objectsGroup.children;
+    return !!((children&&typeof children.indexOf==='function'&&children.indexOf(object)!==-1)||(object&&object.parent===objectsGroup));
+  }
+  for(var i=previousObjects.length-1;i>=0;i--){
+    var object=previousObjects[i];
+    try{objectsGroup.remove(object);}catch(ignore){cleanupFailed=true;}
+    if(isStillAttached(object)){
+      try{objectsGroup.remove(object);}catch(ignore){cleanupFailed=true;}
+    }
+    if(isStillAttached(object)){
+      cleanupFailed=true;
+      APP.cleanupPendingObjects.push(object);
+      continue;
+    }
+    try{disposeNode(object);}catch(ignore){cleanupFailed=true;APP.cleanupPendingObjects.push(object);}
+  }
+  if(cleanupFailed&&typeof console!=='undefined'&&console.warn){
+    try{console.warn('Room cleanup failed for one or more previous objects.');}catch(ignore){}
+  }
+  return cleanupFailed;
 }
 
 function validateRoomData(data){
@@ -2896,9 +2920,10 @@ function applyRoomData(rawData){
     });
     throw error;
   }
-  clearRoomSilent();
+  var cleanupFailed=clearRoomSilent();
   APP.objects=staged;
   updateCount();
+  return cleanupFailed;
 }
 
 
