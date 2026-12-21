@@ -44,7 +44,7 @@ Não foram executados CI remoto, build, instalação, teste de navegador do cand
 
 ## PR do ciclo
 
-[PR #14](https://github.com/infinityuniverseofknowledge-cloud/Hackathon-Projects-Collection/pull/14) está aberto em draft, empilhado sobre o ref do PR #10 (`evolution/ecogenesis-publication-20261216t0`), com head `evolution/ecogenesis-api-redirect-guard-20261221t0`. O draft não foi integrado; reconciliar o trabalho sobreposto do PR #4 antes de qualquer merge. A última consulta antes da atualização deste teste não encontrou check runs; verificar novamente depois do envio.
+[PR #14](https://github.com/infinityuniverseofknowledge-cloud/Hackathon-Projects-Collection/pull/14) está aberto em draft, empilhado sobre o ref do PR #10 (`evolution/ecogenesis-publication-20261216t0`), com head `evolution/ecogenesis-api-redirect-guard-20261221t0`. O draft não foi integrado; reconciliar o trabalho sobreposto do PR #4 antes de qualquer merge. A consulta de check runs do PR após a atualização retornou `total_count: 0`; isso não é aprovação de CI.
 
 ## Checkpoints existentes e limites
 
