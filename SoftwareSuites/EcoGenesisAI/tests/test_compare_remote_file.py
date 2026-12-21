@@ -1,11 +1,13 @@
 """Unit tests for the read-only GitHub artifact comparator (stdlib only)."""
 import base64
 from contextlib import redirect_stderr
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import StringIO
 import json
 from pathlib import Path
 import sys
 import tempfile
+from threading import Thread
 import unittest
 from unittest.mock import patch
 from urllib.request import Request
@@ -150,6 +152,51 @@ class ComparatorTests(unittest.TestCase):
         self.assertEqual(remote_sha, git_blob_sha(data))
         self.assertEqual(len(handlers), 1)
         self.assertIsInstance(handlers[0], _NoGitHubApiRedirects)
+
+    def test_default_opener_does_not_follow_real_http_redirect(self):
+        class RedirectHandler(BaseHTTPRequestHandler):
+            target_hits = 0
+
+            def do_GET(self):
+                if self.path.startswith(
+                    "/repos/example-org/example-repo/contents/index.html"
+                ):
+                    self.send_response(302)
+                    self.send_header("Location", "/unverified-target")
+                    self.end_headers()
+                elif self.path == "/unverified-target":
+                    type(self).target_hits += 1
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(api_payload(b"unverified bytes"))
+                else:
+                    self.send_error(404)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+        server_thread = Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            local_api = f"http://127.0.0.1:{server.server_port}"
+
+            def local_request(url, headers):
+                self.assertTrue(url.startswith("https://api.github.com/"))
+                rewritten_url = url.replace("https://api.github.com", local_api, 1)
+                return Request(rewritten_url, headers=headers)
+
+            with patch("compare_remote_file.Request", side_effect=local_request):
+                with self.assertRaisesRegex(CompareError, "redirects are not followed"):
+                    fetch_remote_file(
+                        "example-org", "example-repo", "main", "index.html"
+                    )
+        finally:
+            server.shutdown()
+            server_thread.join(timeout=2)
+            server.server_close()
+
+        self.assertEqual(RedirectHandler.target_hits, 0)
 
     def test_short_reads_without_content_length_parse_full_api_response(self):
         data = b"streamed response bytes"
