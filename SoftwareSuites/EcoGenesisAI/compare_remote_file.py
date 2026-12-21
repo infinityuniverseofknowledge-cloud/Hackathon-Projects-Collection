@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_FILE_BYTES = 1_000_000
 MAX_API_RESPONSE_BYTES = 1_500_000
@@ -26,6 +26,15 @@ READ_CHUNK_BYTES = 64 * 1024
 
 class CompareError(Exception):
     """A safe, user-actionable comparison failure."""
+
+
+class _NoGitHubApiRedirects(HTTPRedirectHandler):
+    """Fail closed instead of comparing a redirect target as the requested repo."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise CompareError(
+            "GitHub API redirects are not followed; verify the repository and ref"
+        )
 
 
 def _read_bounded_response(response, max_bytes: int, description: str) -> bytes:
@@ -80,7 +89,7 @@ def fetch_remote_file(
         "User-Agent": "omega-readonly-file-compare/1.0",
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    open_url = opener or urlopen
+    open_url = opener or build_opener(_NoGitHubApiRedirects()).open
     try:
         with open_url(request, timeout=15) as response:
             payload_bytes = _read_bounded_response(
