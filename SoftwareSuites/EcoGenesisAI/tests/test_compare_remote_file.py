@@ -156,12 +156,13 @@ class ComparatorTests(unittest.TestCase):
     def test_default_opener_does_not_follow_real_http_redirect(self):
         class RedirectHandler(BaseHTTPRequestHandler):
             target_hits = 0
+            redirect_status = 302
 
             def do_GET(self):
                 if self.path.startswith(
                     "/repos/example-org/example-repo/contents/index.html"
                 ):
-                    self.send_response(302)
+                    self.send_response(type(self).redirect_status)
                     self.send_header("Location", "/unverified-target")
                     self.end_headers()
                 elif self.path == "/unverified-target":
@@ -187,10 +188,16 @@ class ComparatorTests(unittest.TestCase):
                 return Request(rewritten_url, headers=headers)
 
             with patch("compare_remote_file.Request", side_effect=local_request):
-                with self.assertRaisesRegex(CompareError, "redirects are not followed"):
-                    fetch_remote_file(
-                        "example-org", "example-repo", "main", "index.html"
-                    )
+                for status in (301, 302, 303, 307, 308):
+                    with self.subTest(status=status):
+                        RedirectHandler.redirect_status = status
+                        with self.assertRaisesRegex(
+                            CompareError, "redirects are not followed"
+                        ):
+                            fetch_remote_file(
+                                "example-org", "example-repo", str(status), "index.html"
+                            )
+                        self.assertEqual(RedirectHandler.target_hits, 0)
         finally:
             server.shutdown()
             server_thread.join(timeout=2)
