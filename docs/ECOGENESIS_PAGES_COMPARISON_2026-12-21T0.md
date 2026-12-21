@@ -37,7 +37,7 @@ Na worktree isolada, sobre o head remoto `017c4ae` mais este patch:
 - `node --test SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js`: 9 testes aprovados.
 - `node --check SoftwareSuites/EcoGenesisAI/tests/test_html_validation.js`: aprovado.
 - `git diff --check`: aprovado.
-- Teste de integração automatizado com `HTTPServer` local real: o opener padrão recusou HTTP 302 e o endpoint redirecionado não recebeu requisição.
+- Teste de integração automatizado com `HTTPServer` local real: o opener padrão recusou 301, 302, 303, 307 e 308; em nenhum caso o endpoint redirecionado recebeu requisição.
 - Comparadores API e Pages executados novamente após a mudança; resultados registrados acima.
 
 Não foram executados CI remoto, build, instalação, teste de navegador do candidato, validação científica dos fatores, merge ou deployment. O scanner GitHub Advanced Security não está habilitado neste repositório; uma varredura heurística local dos diffs conhecidos não encontrou padrões de credenciais, mas não substitui o scanner oficial.
