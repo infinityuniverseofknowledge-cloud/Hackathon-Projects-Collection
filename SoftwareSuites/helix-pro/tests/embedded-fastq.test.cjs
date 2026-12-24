@@ -20,6 +20,17 @@ vm.runInNewContext(`${parserSource}\nmodule.exports = parseFASTQ;`, sandbox, {
   filename: 'Helix-PRO.html#parseFASTQ',
 });
 const parseInVm = sandbox.module.exports;
+
+test('every inline Helix script parses as JavaScript', () => {
+  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+    .map((match) => match[1])
+    .filter((source) => source.trim());
+  assert.ok(scripts.length > 0, 'the page must contain inline scripts');
+  for (const [index, source] of scripts.entries()) {
+    assert.doesNotThrow(() => new vm.Script(source, { filename: `Helix-PRO.html#script-${index}` }));
+  }
+});
+
 function parseFASTQ(text) {
   return JSON.parse(JSON.stringify(parseInVm(text)));
 }
@@ -49,6 +60,14 @@ test('parses wrapped sequence and quality lines with a matching repeated title',
   assert.equal(records[0].sequence, 'ACGTN');
   assert.equal(records[0].qualities, '!!###');
   assert.deepEqual(records[0].qscores, [0, 0, 2, 2, 2]);
+});
+
+test('accepts the identifier alone when the optional description is omitted on the plus line', () => {
+  const records = parseFASTQ('@read-17 description metadata\nAC\n+read-17\n!I\n');
+  assert.equal(records[0].id, 'read-17');
+  assert.equal(records[0].sequence, 'AC');
+  assert.equal(records[0].qualities, '!I');
+  assert.deepEqual(records[0].qscores, [0, 40]);
 });
 
 test('accepts IUPAC DNA/RNA symbols and normalizes sequence case', () => {
