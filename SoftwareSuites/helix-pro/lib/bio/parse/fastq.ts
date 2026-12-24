@@ -43,7 +43,8 @@ export function parseFASTQ(text: string): FastqRecord[] {
 
     const plusLine = lines[i] ?? '';
     const repeatedTitle = plusLine.slice(1);
-    if (repeatedTitle !== '' && repeatedTitle !== title) {
+    // A writer may repeat the full title or only the identifier before its optional description.
+    if (repeatedTitle !== '' && repeatedTitle !== title && repeatedTitle !== id) {
       fail('repeated title on "+" line does not match the header');
     }
     i += 1;
