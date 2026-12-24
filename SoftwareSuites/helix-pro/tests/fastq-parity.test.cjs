@@ -100,6 +100,23 @@ test('modular and embedded parsers match generated FASTQ records', () => {
   }
 });
 
+test('both parsers accept a repeated identifier with or without the optional description', () => {
+  const fixtures = [
+    '@read-17 description metadata\nAC\n+read-17\n!I\n',
+    '@read-17 description metadata\nAC\n+read-17 description metadata\n!I\n',
+  ];
+  const expected = [{
+    id: 'read-17',
+    sequence: 'AC',
+    qualities: '!I',
+    qscores: [0, 40],
+  }];
+  for (const [index, text] of fixtures.entries()) {
+    assert.deepEqual(embeddedParser(text), expected, `embedded fixture ${index}`);
+    assert.deepEqual(modularParser(text), expected, `modular fixture ${index}`);
+  }
+});
+
 test('both parsers reject malformed FASTQ fixtures', () => {
   const malformed = [
     'not-fastq\n',
