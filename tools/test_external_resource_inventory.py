@@ -47,8 +47,18 @@ class ExternalResourceInventoryTests(unittest.TestCase):
     def test_duplicate_attributes_keep_first(self):
         rows=self.parse('<script src="https://first.test/a.js" src="https://second.test/b.js"></script>')
         self.assertEqual(len(rows),1); self.assertEqual(rows[0]["origin"],"https://first.test")
+    def test_browser_ignored_ascii_whitespace_removed_before_url_parse(self):
+        source=('<script src="https://cdn.example/a\n.js"></script>'
+                '<script src="ht\ntps://cdn.example/b.js"></script>'
+                '<script src="https://cdn.example/c\r.js"></script>'
+                '<script src="//cdn.example/d\t.js"></script>')
+        self.assertEqual([row["url"] for row in self.parse(source)], [
+            "https://cdn.example/a.js", "https://cdn.example/b.js",
+            "https://cdn.example/c.js", "//cdn.example/d.js",
+        ])
+
     def test_invalid_urls_rejected(self):
-        source=('<script src="https://x.test/a b.js"></script><script src="https://x.test/a\n.js"></script>' '<script src="https://[bad/a.js"></script><script src="https://x.test:bad/a.js"></script>')
+        source=('<script src="https://x.test/a b.js"></script>' '<script src="https://[bad/a.js"></script><script src="https://x.test:bad/a.js"></script>')
         self.assertEqual(self.parse(source),[])
     def test_repo_path_guard(self):
         for path in ("","/abs.html","../x","a/../x","a\\b","a\x00b","./a.html"): self.assertFalse(audit._safe_repo_path(path))
