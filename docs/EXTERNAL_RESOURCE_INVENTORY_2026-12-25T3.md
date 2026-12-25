@@ -2,7 +2,7 @@
 
 ## Scope
 
-`tools/external_resource_inventory.py` is a standard-library-only offline report over Git-indexed `.html`/`.htm` files. It records explicit external `<script src>`, stylesheet/modulepreload/preload/prefetch `<link href>` (script/style only), and external `<base href>` values. It does not fetch URLs. Query strings, fragments, and URL user-info are omitted. Each row retains file, line, column, tag, relation kind, normalized origin, and whether an `integrity` attribute is present.
+`tools/external_resource_inventory.py` is a standard-library-only offline report over Git-indexed `.html`/`.htm` files. It records explicit external `<script src>`, stylesheet/modulepreload/preload/prefetch `<link href>` (script/style only), and external `<base href>` values. It does not fetch URLs. Query strings, fragments, and URL user-info are omitted. ASCII tab, LF, and CR are removed before URL splitting so multiline HTML attributes do not hide a network target; other embedded ASCII controls and spaces are rejected. Each row retains file, line, column, tag, relation kind, normalized origin, and whether an `integrity` attribute is present.
 
 Bounds: 4 MiB per HTML file, 5,000 recognized references per file, and 50,000 total. Git paths are NUL-separated; unsafe paths and symlinks are rejected. Invalid UTF-8, oversized files, and per-file reference-limit excesses are listed in `skipped_files`. Exceeding the total cap aborts instead of returning a partial inventory.
 
@@ -27,7 +27,7 @@ Distinct reported URLs:
 
 ## Verification and limits
 
-- 23 offline `unittest` cases passed in memory against the exact committed source and test files. In a checkout, reproduce with `python3 -m unittest discover -s tools -p 'test_external_resource_inventory.py' -v`.
-- A deterministic 3,000-input URL-attribute fuzz probe passed no-crash and redaction checks. Mutation probes confirmed the tests detect query leakage and acceptance of an in-repository symlink.
+- 24 offline `unittest` cases passed in memory against the exact committed source and test files. In a checkout, reproduce with `python3 -m unittest discover -s tools -p 'test_external_resource_inventory.py' -v`.
+- A deterministic 3,000-input URL-attribute probe, including tab/LF/CR and control-byte insertions, passed no-crash and redaction checks. A regression test covers whitespace-split scheme/path values. Mutation probes confirmed the tests detect query leakage and acceptance of an in-repository symlink.
 - The published scanner itself does not issue network requests or install packages. The separate baseline census fetched public Git blobs and verified each Git object ID before applying the committed parser.
 - This is not a license/provenance audit or vulnerability assessment. No live URL, browser, or runtime behavior was tested; no product HTML was edited. Inline JS imports/fetches/workers, CSS `@import`/`url()`, images/fonts/media, and base-resolved relative URLs are outside the report. External bases are listed separately. An `integrity` attribute's presence is not cryptographically validated.
