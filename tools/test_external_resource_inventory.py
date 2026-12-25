@@ -56,6 +56,9 @@ class ExternalResourceInventoryTests(unittest.TestCase):
     def test_symlink_and_out_of_root_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/"repo"; root.mkdir(); outside=Path(d)/"outside.html"; outside.write_text("x",encoding="utf-8"); (root/"link.html").symlink_to(outside)
+            inside=root/"inside.html"; inside.write_text("x",encoding="utf-8"); (root/"inside-link.html").symlink_to(inside)
+            with self.assertRaises(audit.AuditError) as internal_error: audit._read_tracked_html(root,"inside-link.html")
+            self.assertEqual(internal_error.exception.status,"symlink_path")
             linked=Path(d)/"outside-dir"; linked.mkdir(); (linked/"child.html").write_text("x",encoding="utf-8"); (root/"linked-dir").symlink_to(linked,target_is_directory=True)
             for path in ("link.html","linked-dir/child.html","../outside.html","/etc/passwd"):
                 with self.assertRaises(audit.AuditError): audit._read_tracked_html(root,path)
