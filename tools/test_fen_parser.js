@@ -82,12 +82,24 @@ test('FEN inicial: peças, turno, roque e contadores', () => {
   assert.equal(board.fullmove, 1);
 });
 
+test('FEN exige exatamente um rei de cada cor', () => {
+  const invalidKingPositions = [
+    'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w KQkq - 0 1',
+    'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/KNBQKBNR w KQkq - 0 1',
+    'knbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    '8/8/8/8/8/8/8/8 w - - 0 1'
+  ];
+  for (const fen of invalidKingPositions) assert.throws(() => chess.fenToBoard(fen), undefined, fen);
+  assert.doesNotThrow(() => chess.fenToBoard(startFen));
+});
+
 test('FEN com en passant válido para o turno', () => {
-  const board = chess.fenToBoard('8/8/8/8/8/8/8/8 b Kq e3 12 7');
+  const board = chess.fenToBoard('r3k3/8/8/8/3pP3/8/8/4K2R b Kq e3 0 7');
   assert.equal(board.turn, -1);
   assert.equal(board.castling, 9);
   assert.equal(board.epSquare, nameToSquare('e3'));
-  assert.equal(board.halfmove, 12);
+  assert.equal(board.halfmove, 0);
   assert.equal(board.fullmove, 7);
 });
 

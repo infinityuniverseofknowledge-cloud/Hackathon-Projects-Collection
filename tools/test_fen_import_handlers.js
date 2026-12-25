@@ -95,7 +95,7 @@ function makeFenUiContext(initialFen, inputId) {
 }
 
 test('FEN inválido não substitui a posição nem limpa o estado do jogo', () => {
-  const { context, GAME, input, oldBoard, state } = makeFenUiContext('8/8/8/8/8/8/8/8 w - - 0');
+  const { context, GAME, input, oldBoard, state } = makeFenUiContext('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w KQkq - 0 1');
   const oldMoveHistory = GAME.moveHistory;
   const oldPositionHistory = GAME.positionHistory;
   context.loadFEN();
@@ -106,7 +106,7 @@ test('FEN inválido não substitui a posição nem limpa o estado do jogo', () =
   assert.equal(state.renderBoard, 0);
   assert.equal(state.toasts.at(-1).kind, 'error');
   assert.match(state.toasts.at(-1).message, /^Invalid FEN:/);
-  assert.equal(input.value, '8/8/8/8/8/8/8/8 w - - 0');
+  assert.equal(input.value, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w KQkq - 0 1');
 });
 
 test('FEN válido passa pelo handler e reinicia o histórico da partida', () => {
