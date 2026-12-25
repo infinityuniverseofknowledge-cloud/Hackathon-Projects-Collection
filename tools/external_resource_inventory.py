@@ -36,7 +36,9 @@ def _external_target(value):
     """Return a redacted HTTP(S) target, or None for non-network/invalid values."""
     if not isinstance(value, str):
         return None
-    value = value.strip()
+    # WHATWG URL parsing removes ASCII tab/newline characters before parsing.
+    # Drop them here so multiline HTML attributes do not hide a network target.
+    value = value.replace("\t", "").replace("\n", "").replace("\r", "").strip()
     if not value or any(ord(char) <= 0x20 or ord(char) == 0x7F for char in value):
         return None
     try:
