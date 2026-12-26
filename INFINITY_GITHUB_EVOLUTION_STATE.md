@@ -86,3 +86,9 @@ No product in this branch is declared ready for sale. CSVGuard is an experimenta
 - No Vitest, `tsc`, browser run, or GitHub CI pass is claimed; no packages were installed. T1 changes test generators and evidence, not production parser code.
 - `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` is absent on `main`, PR #2, PR #3 and PR #5. `INFINITY_GITHUB_EVOLUTION_STATE.md` is absent on `main` and differs across refs: PR #2 blob `97da2cc564b96ab5a99da6a4474c755d5ff0a456`, PR #3 blob `8e29447e83598fda18c256cf8b2686ae112aa218`, PR #5 pre-update blob `60f400c074c93cf0aa80c7f9952a687cb94b67bc`. Appended only to the PR #5 copy.
 - No edits to `main`, PR #2/#3 or unrelated heads; no license changes, merge, force-push, deployment, or public release. PR #5 remains a draft for review.
+## Follow-up 2026-12-26 T1 — fuzz and invalid-sequence control
+
+- Tested code snapshot `6de35294cda5082f907a900a437fc6c1d91a4c31`: embedded suite 17/17 and parity suite 6/6 passed. The bounded differential corpus exercised 5,000 arbitrary text inputs; 281 were parsed by both implementations with equal results. This checks parity, not format validity.
+- Added an explicit rejection case for a sequence containing punctuation and a tab; both candidate parsers reject it.
+- Negative control on `main` `1a197177245769e28eed223cc41da51cb53242f1`: embedded 10/17 and parity 4/6 tests failed. The main HTML's inline script fails compilation with `Unexpected identifier 'torsions'`; the older parser also diverges on invalid sequence bytes.
+- The science report was updated in commit `3b81e610eb40f688a420cd324fc4902c213405a5`. This state append is documentation only; no CI, browser runtime, or review approval is claimed. PR #5 remains draft; main and unrelated branches are untouched.
