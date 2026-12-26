@@ -128,6 +128,9 @@ test('preserves sequence and quality alignment across a fixed-seed wrapped corpu
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state;
   };
+  const pick = (limit) => Math.floor((next() / 0x100000000) * limit);
+  const observedRecordCounts = new Set();
+  const observedEols = new Set();
   const bases = 'ACGTURYSWKMBDHVN';
   const wrap = (value, width) => {
     const parts = [];
@@ -138,25 +141,27 @@ test('preserves sequence and quality alignment across a fixed-seed wrapped corpu
   };
 
   for (let sample = 0; sample < 200; sample += 1) {
-    const eol = next() % 2 === 0 ? '\n' : '\r\n';
+    const eol = pick(2) === 0 ? '\n' : '\r\n';
+    observedEols.add(eol);
     const lines = [];
     const expected = [];
-    const recordCount = 1 + (next() % 4);
+    const recordCount = 1 + pick(4);
+    observedRecordCounts.add(recordCount);
 
     for (let record = 0; record < recordCount; record += 1) {
-      const length = 1 + (next() % 128);
+      const length = 1 + (pick(128));
       let sequence = '';
       let qualities = '';
       for (let index = 0; index < length; index += 1) {
-        const base = bases[next() % bases.length];
-        sequence += next() % 2 === 0 ? base : base.toLowerCase();
-        qualities += String.fromCharCode(33 + (next() % 94));
+        const base = bases[pick(bases.length)];
+        sequence += pick(2) === 0 ? base : base.toLowerCase();
+        qualities += String.fromCharCode(33 + (pick(94)));
       }
-      const title = `sample${sample}_${record} note${next() % 100000}`;
+      const title = `sample${sample}_${record} note${pick(100000)}`;
       lines.push(`@${title}`);
-      lines.push(...wrap(sequence, 1 + (next() % 31)));
-      lines.push(next() % 2 === 0 ? `+${title}` : '+');
-      lines.push(...wrap(qualities, 1 + (next() % 37)));
+      lines.push(...wrap(sequence, 1 + (pick(31))));
+      lines.push(pick(2) === 0 ? `+${title}` : '+');
+      lines.push(...wrap(qualities, 1 + (pick(37))));
       expected.push({
         id: title.split(/\s+/)[0],
         sequence: sequence.toUpperCase(),
@@ -165,7 +170,20 @@ test('preserves sequence and quality alignment across a fixed-seed wrapped corpu
       });
     }
 
-    const text = lines.join(eol) + (next() % 2 === 0 ? eol : '');
+    const text = lines.join(eol) + (pick(2) === 0 ? eol : '');
     assert.deepEqual(parseFASTQ(text), expected, `fixed-seed sample ${sample}`);
   }
+  assert.deepEqual([...observedRecordCounts].sort((a, b) => a - b), [1, 2, 3, 4]);
+  assert.equal(observedEols.size, 2);
+});
+
+
+test('keeps the visible Phred+33 assumption for an encoding-ambiguous quality byte', () => {
+  const records = parseFASTQ('@offset-ambiguous\nA\n+\nh\n');
+  // ASCII 104 is Q71 under Sanger/Phred+33 and Q40 under an offset-64 variant.
+  assert.equal('h'.charCodeAt(0), 104);
+  assert.equal(104 - 33, 71);
+  assert.equal(104 - 64, 40);
+  assert.deepEqual(records[0].qscores, [71]);
+  assert.match(html, /Phred\+33 assumido/);
 });
