@@ -20,3 +20,6 @@ Não executei CI, browser do produto, FileReader real, runtime Three.js nem aval
 - node --check passou nos 5 scripts de teste.
 - A suíte FEN separada no head da PR #16 (75302ed84ff60eb66d4a0b0ce904e8d97babf095) passou 23 grupos; nenhum arquivo de PR #16 foi alterado.
 - tools/test_room_import.js foi ajustado para verificar descarte/estado efetivo, não a chamada interna clearRoomSilent.
+
+## Controle negativo FEN
+- No Node v20.19.2, test_fen_parser.js da PR #16 (75302ed84ff60eb66d4a0b0ce904e8d97babf095) com ChessStudio.html da PR #11 (3e7064bcd51590047f07b646825348d74b5699e5) saiu 1 como esperado: Missing expected exception para FEN sem rei. Isso confirma que o teste da PR #16 detecta a lacuna do parser anterior; nenhuma das duas branches foi alterada.
