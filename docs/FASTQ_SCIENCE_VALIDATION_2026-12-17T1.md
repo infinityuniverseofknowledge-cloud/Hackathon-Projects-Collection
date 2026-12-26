@@ -41,3 +41,8 @@ This verifies deterministic parser behavior and variant disclosure only. It does
 ### Bounded differential fuzz follow-up (2026-12-26 T1)
 
 At candidate head `184835c8a6670316636bbb6a103de6beda97d7b7`, a reproducible 5,000-input text corpus varied line endings, short lines, ASCII/control/non-ASCII characters, and malformed fragments. Embedded and modular parsers had no acceptance or output mismatches; both parsed 281 inputs. This is a cross-implementation parity smoke test, not an independent format-validity oracle. The same parity fuzz test fails against the observed `main` snapshot, so it also distinguishes the candidate from that baseline.
+
+
+### Non-IUPAC sequence regression and baseline control (2026-12-26 T1)
+
+The candidate now has a direct rejection fixture for `@bad\n~@C\t@~@\n+\n!!!!!!!\n`; both implementations reject punctuation/control bytes in sequence data. Re-running the final suite against the observed `main` snapshot failed 10/17 embedded tests and 4/6 parity tests. The main HTML also fails JavaScript compilation at `Unexpected identifier 'torsions'`. These are negative-control results, not CI or browser validation.
