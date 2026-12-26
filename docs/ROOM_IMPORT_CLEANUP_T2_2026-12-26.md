@@ -1,0 +1,16 @@
+# Importação de sala 3D: falha de cleanup pós-commit (2026-12-26T2)
+
+## Falha reproduzida
+Em RoomStudio3D.html, applyRoomData() reconstruía a sala e então chamava clearRoomSilent() antes de atualizar APP.objects. Se a remoção ou o descarte de um objeto antigo lançasse exceção, a sala nova já estava instalada, mas a lista de objetos permanecia antiga e o chamador recebia erro. O controle negativo com o código de PR #12 (d7cbdc72767ed37f6f6c56193a3dd8ad3e4ff093) falha na asserção que exige que essa importação concluída não propague a falha de descarte.
+
+## Correção
+A branch evolution/room-import-cleanup-resilience-20261226t2, filha do head de PR #12, agora confirma a lista staged após rebuild bem-sucedido. Limpeza de objetos anteriores é best-effort; referências não resolvidas ficam em APP.pendingRoomImportCleanup, geram aviso e são retentadas na importação seguinte. Falhas anteriores ao commit continuam cobertas pelo rollback existente.
+
+## Evidências
+- Commit final dos testes: 34af69ddb5105e7458ef7028688915ca5e33dc09.
+- Node v20.19.2: node tools/test_room_import_transaction.js passou 9/9 grupos; inclui erros de remoção antes/depois de detach, erro de dispose e retry.
+- node --check tools/test_room_import_transaction.js passou.
+- FEN, sem mudança nesta branch: tools/test_fen_room_import.js no head da PR #16 75302ed84ff60eb66d4a0b0ce904e8d97babf095 passou 23 grupos offline.
+
+## Limites
+Não executei CI, browser do produto, FileReader real, runtime Three.js nem avaliação de acessibilidade. A suíte usa harness Node/VM; não certifica comportamento em todos os navegadores. Esta branch está empilhada sobre PR #12 e não deve ser integrada isoladamente em main antes da revisão/integração da base.
