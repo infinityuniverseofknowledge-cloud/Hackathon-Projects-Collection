@@ -150,3 +150,33 @@ test('both parsers reject malformed FASTQ fixtures', () => {
     assert.throws(() => modularParser(text), undefined, `modular malformed fixture ${index}`);
   }
 });
+
+
+test('bounded generated text preserves parser parity (not a format oracle)', (t) => {
+  let state = 0x29a4c6e1;
+  const next = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state; };
+  const pick = (n) => Math.floor((next() / 0x100000000) * n);
+  const alphabet = ['@', '+', 'A', 'C', 'T', 'N', '!', '~', ' ', '\t', '\r', '\u0085', 'é', '\u0000', '\uD800'];
+  const endings = ['\n', '\r\n', '\r'];
+  const outcome = (parser, text) => { try { return { ok: true, records: parser(text) }; } catch { return { ok: false }; } };
+  let parsedByBoth = 0;
+  for (let i = 0; i < 5000; i += 1) {
+    const lineCount = pick(10);
+    const lines = [];
+    for (let line = 0; line < lineCount; line += 1) {
+      let value = '';
+      for (let char = 0, size = pick(10); char < size; char += 1) value += alphabet[pick(alphabet.length)];
+      lines.push(value);
+    }
+    const eol = endings[pick(endings.length)];
+    const text = lines.join(eol) + (pick(2) ? eol : '');
+    const embedded = outcome(embeddedParser, text);
+    const modular = outcome(modularParser, text);
+    assert.equal(embedded.ok, modular.ok, `acceptance mismatch at generated input ${i}`);
+    if (embedded.ok) {
+      parsedByBoth += 1;
+      assert.deepEqual(embedded.records, modular.records, `record mismatch at generated input ${i}`);
+    }
+  }
+  t.diagnostic(`5,000 bounded generated text inputs; ${parsedByBoth} parsed by both implementations.`);
+});
