@@ -2896,9 +2896,22 @@ function applyRoomData(rawData){
     });
     throw error;
   }
-  clearRoomSilent();
+  var previousObjects=APP.objects.slice();
+  var pendingCleanup=Array.isArray(APP.pendingRoomImportCleanup)?APP.pendingRoomImportCleanup.slice():[];
   APP.objects=staged;
+  APP.selected=null;
+  APP.pendingRoomImportCleanup=[];
+  pendingCleanup.concat(previousObjects).forEach(function(obj){
+    try{
+      if(obj&&obj.parent===objectsGroup)objectsGroup.remove(obj);
+      if(obj&&obj.parent)throw new Error('Old imported object still has a parent');
+      disposeNode(obj);
+    }catch(ignore){
+      APP.pendingRoomImportCleanup.push(obj);
+    }
+  });
   updateCount();
+  if(APP.pendingRoomImportCleanup.length)showToast('Room imported; cleanup of old objects will be retried on a later import.');
 }
 
 
