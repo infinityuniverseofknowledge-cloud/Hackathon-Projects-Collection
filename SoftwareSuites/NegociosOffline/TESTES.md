@@ -17,3 +17,7 @@ Escopo: rodada rápida em Chromium headless via CDP, páginas locais `file://`; 
 - O CSV de fluxo foi lido diretamente e confirmou a proteção contra fórmula. O download efetivo dos arquivos JSON não foi confirmado. A importação JSON válida foi exercitada no fluxo de caixa; importação de backup dos outros apps ficou fora desta rodada.
 - A captura confiável de console/rede e o teste final de downloads foram interrompidos por timeout/perda da sessão CDP. Portanto, **não atesto console limpo nem ausência total de tráfego**.
 - Sem mudanças nos HTMLs; apenas este relatório foi criado. Cobertura limitada aos cenários acima, sem testes móveis, impressão, armazenamento cheio, limites máximos ou fuzzing.
+
+## Empacotamento posterior
+
+Após os testes interativos, os apps 02 e 05 foram empacotados em HTMLs autocontidos com gzip e `DecompressionStream`. Em Node, o carregador descompactou cada arquivo e produziu texto idêntico ao HTML testado. Tentativas de executar os invólucros no Chromium não produziram DOM antes do timeout: funcionamento dos invólucros no navegador não está confirmado. Os apps 01, 03 e 04 não foram modificados.

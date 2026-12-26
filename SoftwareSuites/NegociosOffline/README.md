@@ -11,3 +11,5 @@ Cinco aplicativos independentes, em português, para apoiar prestadores de servi
 Abra cada arquivo HTML em um navegador compatível. Funcionam sem instalar bibliotecas; os dados ficam no navegador, não são sincronizados e podem ser perdidos ao limpar os dados do navegador ou trocar de dispositivo. Use as opções de backup dos aplicativos que as oferecem e mantenha cópias seguras. Os navegadores podem restringir armazenamento para arquivos locais.
 
 Estimativas são ferramentas de apoio, não garantia de lucro nem orientação financeira, tributária ou jurídica. Valide preços, impostos, taxas e decisões para a sua situação. Testes e limitações estão em [TESTES.md](TESTES.md). Não há resultados comerciais ou vendas comprovados.
+
+**Compatibilidade:** os arquivos 02 e 05 são invólucros gzip autocontidos para transporte. Exigem `DecompressionStream` gzip e navegador moderno. O carregador foi verificado em Node contra o HTML original byte a byte, mas ainda não foi validado em navegador. Os testes interativos documentados usam as versões originais descompactadas.
