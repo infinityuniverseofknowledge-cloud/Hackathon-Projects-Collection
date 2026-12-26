@@ -36,3 +36,8 @@
 Correction to the prior corpus description: the fixed-seed LCG used `% 4` on its low bits, and the checked-in 500-file generator actually produced 500 single-record files despite intending 1–4 records. T1 now samples the high bits for bounded choices and asserts that all record counts 1–4 and both LF/CRLF occur. The parity corpus now contains 5,000 files; it contains 12,537 records across 5,000 inputs (1,218/1,257/1,295/1,230 files with 1/2/3/4 records). A new regression also checks an encoding-ambiguous quality byte: `h` (ASCII 104) maps to Q71 under the declared +33 profile (while +64 would yield Q40), and the embedded UI continues to disclose `Phred+33 assumido`.
 
 This verifies deterministic parser behavior and variant disclosure only. It does not infer file provenance, validate sequencing quality, or establish biological or clinical correctness.
+
+
+### Bounded differential fuzz follow-up (2026-12-26 T1)
+
+At candidate head `184835c8a6670316636bbb6a103de6beda97d7b7`, a reproducible 5,000-input text corpus varied line endings, short lines, ASCII/control/non-ASCII characters, and malformed fragments. Embedded and modular parsers had no acceptance or output mismatches; both parsed 281 inputs. This is a cross-implementation parity smoke test, not an independent format-validity oracle. The same parity fuzz test fails against the observed `main` snapshot, so it also distinguishes the candidate from that baseline.
