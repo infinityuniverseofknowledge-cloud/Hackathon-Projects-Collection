@@ -58,6 +58,11 @@ def _validate_pages_url(owner: str, repo: str, url: str):
     return parts
 
 
+def _validated_pages_path(owner: str, repo: str, url: str) -> str:
+    """Return the validated raw path for fail-closed redirect identity checks."""
+    return _validate_pages_url(owner, repo, url).path
+
+
 def _read_bounded_response(response, max_bytes: int, description: str) -> bytes:
     """Read a streaming response to EOF without trusting one read to be complete."""
     chunks = []
@@ -97,15 +102,18 @@ def _declared_content_length(headers) -> Optional[int]:
 
 
 class _SafePagesRedirectHandler(HTTPRedirectHandler):
-    """Follow only HTTPS redirects that remain within this repo's Pages path."""
+    """Follow only HTTPS redirects that preserve the requested Pages path."""
 
-    def __init__(self, owner: str, repo: str):
+    def __init__(self, owner: str, repo: str, requested_url: str):
         super().__init__()
         self.owner = owner
         self.repo = repo
+        self.requested_path = _validated_pages_path(owner, repo, requested_url)
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _validate_pages_url(self.owner, self.repo, newurl)
+        redirected_path = _validated_pages_path(self.owner, self.repo, newurl)
+        if redirected_path != self.requested_path:
+            raise CompareError("Published page redirect changed the requested path")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -116,13 +124,15 @@ def fetch_published_page(
     opener: Optional[Callable] = None,
 ) -> Tuple[bytes, str]:
     """Fetch exact public HTML bytes; never sends credentials or writes remotely."""
-    _validate_pages_url(owner, repo, url)
+    requested_path = _validated_pages_path(owner, repo, url)
     request = Request(url, headers={
         "Accept": "text/html",
         "Accept-Encoding": "identity",
         "User-Agent": "omega-readonly-pages-compare/1.0",
     })
-    open_url = opener or build_opener(_SafePagesRedirectHandler(owner, repo)).open
+    open_url = opener or build_opener(
+        _SafePagesRedirectHandler(owner, repo, url)
+    ).open
     try:
         with open_url(request, timeout=15) as response:
             status = getattr(response, "status", None)
@@ -132,7 +142,9 @@ def fetch_published_page(
             if status != 200:
                 raise CompareError(f"Published page returned HTTP {status}")
             final_url = response.geturl() if hasattr(response, "geturl") else url
-            _validate_pages_url(owner, repo, final_url)
+            final_path = _validated_pages_path(owner, repo, final_url)
+            if final_path != requested_path:
+                raise CompareError("Published page redirect changed the requested path")
             headers = getattr(response, "headers", {}) or {}
             content_type = headers.get("Content-Type", "")
             if content_type.split(";", 1)[0].strip().lower() != "text/html":

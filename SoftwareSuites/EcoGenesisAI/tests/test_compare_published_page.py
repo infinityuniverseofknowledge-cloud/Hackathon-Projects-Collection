@@ -92,13 +92,28 @@ class PublishedPageComparatorTests(unittest.TestCase):
                 fetch_published_page(OWNER, REPO, url, opener=forbidden_opener)
 
     def test_rejects_redirect_outside_owner_or_repository(self):
-        handler = _SafePagesRedirectHandler(OWNER, REPO)
+        handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
         request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
         with self.assertRaisesRegex(CompareError, "owner's github.io host"):
             handler.redirect_request(request, None, 302, "Found", {}, "https://attacker.example/file")
         with self.assertRaisesRegex(CompareError, "inside this repository"):
             handler.redirect_request(request, None, 302, "Found", {},
                                      f"https://{OWNER}.github.io/other-repo/file")
+
+    def test_rejects_redirect_to_sibling_path_inside_repository(self):
+        handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
+        request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
+        sibling_url = URL.replace("EcoGenesisAI/", "UnrelatedPage/")
+        with self.assertRaisesRegex(CompareError, "changed the requested path"):
+            handler.redirect_request(request, None, 302, "Found", {}, sibling_url)
+
+    def test_rejects_redirect_that_decodes_an_encoded_path_separator(self):
+        encoded_url = URL + "part%2Fchild"
+        decoded_url = URL + "part/child"
+        handler = _SafePagesRedirectHandler(OWNER, REPO, encoded_url)
+        request = __import__("urllib.request", fromlist=["Request"]).Request(encoded_url)
+        with self.assertRaisesRegex(CompareError, "changed the requested path"):
+            handler.redirect_request(request, None, 302, "Found", {}, decoded_url)
 
     def test_response_must_be_successful_html_without_compression(self):
         cases = [
@@ -116,6 +131,32 @@ class PublishedPageComparatorTests(unittest.TestCase):
         with self.assertRaisesRegex(CompareError, "inside this repository"):
             fetch_published_page(OWNER, REPO, URL,
                                  opener=lambda request, timeout: response)
+
+    def test_same_repo_sibling_redirect_cannot_fake_an_exact_match(self):
+        body = b"<html>candidate</html>"
+        sibling_url = URL.replace("EcoGenesisAI/", "UnrelatedPage/")
+        response = FakeResponse(body, final_url=sibling_url)
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "candidate.html"
+            local.write_bytes(body)
+            with self.assertRaisesRegex(CompareError, "changed the requested path"):
+                compare_published_page(
+                    str(local), OWNER, REPO, URL,
+                    opener=lambda request, timeout: response,
+                )
+
+    def test_encoded_separator_redirect_cannot_fake_an_exact_match(self):
+        body = b"<html>candidate</html>"
+        encoded_url = URL + "part%2Fchild"
+        response = FakeResponse(body, final_url=URL + "part/child")
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "candidate.html"
+            local.write_bytes(body)
+            with self.assertRaisesRegex(CompareError, "changed the requested path"):
+                compare_published_page(
+                    str(local), OWNER, REPO, encoded_url,
+                    opener=lambda request, timeout: response,
+                )
 
     def test_rejects_truncated_declared_body_even_when_prefix_matches_local(self):
         body = b"candidate prefix"
