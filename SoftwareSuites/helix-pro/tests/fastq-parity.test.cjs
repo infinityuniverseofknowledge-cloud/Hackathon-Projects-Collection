@@ -187,3 +187,22 @@ test('both parsers reject non-IUPAC punctuation and control bytes in sequence da
   assert.throws(() => embeddedParser(malformed));
   assert.throws(() => modularParser(malformed));
 });
+test('both parsers map all printable Sanger quality bytes and reject adjacent boundaries', () => {
+  const qualities = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).join('');
+  const sequence = 'A'.repeat(qualities.length);
+  const text = `@all-94\n${sequence}\n+\n${qualities}\n`;
+  const expected = [{
+    id: 'all-94',
+    sequence,
+    qualities,
+    qscores: Array.from({ length: 94 }, (_, i) => i)
+  }];
+  assert.deepEqual(embeddedParser(text), expected);
+  assert.deepEqual(modularParser(text), expected);
+  for (const code of [32, 127]) {
+    const invalid = `@boundary-${code}\nA\n+\n${String.fromCharCode(code)}\n`;
+    assert.throws(() => embeddedParser(invalid));
+    assert.throws(() => modularParser(invalid));
+  }
+});
+
