@@ -180,3 +180,10 @@ test('bounded generated text preserves parser parity (not a format oracle)', (t)
   }
   t.diagnostic(`5,000 bounded generated text inputs; ${parsedByBoth} parsed by both implementations.`);
 });
+
+
+test('both parsers reject non-IUPAC punctuation and control bytes in sequence data', () => {
+  const malformed = '@bad\n~@C\t@~@\n+\n!!!!!!!\n';
+  assert.throws(() => embeddedParser(malformed));
+  assert.throws(() => modularParser(malformed));
+});
