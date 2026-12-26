@@ -46,3 +46,8 @@ At candidate head `184835c8a6670316636bbb6a103de6beda97d7b7`, a reproducible 5,0
 ### Non-IUPAC sequence regression and baseline control (2026-12-26 T1)
 
 The candidate now has a direct rejection fixture for `@bad\n~@C\t@~@\n+\n!!!!!!!\n`; both implementations reject punctuation/control bytes in sequence data. Re-running the final suite against the observed `main` snapshot failed 10/17 embedded tests and 4/6 parity tests. The main HTML also fails JavaScript compilation at `Unexpected identifier 'torsions'`. These are negative-control results, not CI or browser validation.
+
+### Complete quality-byte coverage across both parsers (T1)
+
+At candidate code snapshot `79b6148`, the parity suite now maps all 94 printable Sanger bytes (ASCII 33-126) to Phred+33 Q0-93 in both parser implementations and rejects adjacent byte values 32 and 127. The candidate passed embedded 17/17 and parity 7/7; the `main` negative control failed 10/17 and 5/7 respectively. The import path stores raw qualities but does not consume the parsed `qscores` downstream; this validates parser behavior, not a quality-based biological analysis.
+
