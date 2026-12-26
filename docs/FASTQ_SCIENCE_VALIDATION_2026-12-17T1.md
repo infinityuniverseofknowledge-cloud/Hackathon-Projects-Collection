@@ -29,3 +29,10 @@
 - Added regression coverage for the embedded page compiling every inline script as JavaScript. It caught an actual syntax error where unescaped backticks in a Rust example comment closed a Helix template literal; fixed only the comment delimiters. The same HTML file had four U+2212 minus characters inside executable Ramachandran plot arithmetic; changed those to ASCII minus so the expressions parse. These are syntax/representation fixes, not scientific recalibration.
 - Verified in an isolated worktree derived from the observed PR #5 head: `node --test SoftwareSuites/helix-pro/tests/embedded-fastq.test.cjs SoftwareSuites/helix-pro/tests/fastq-parity.test.cjs` — 19/19 passed. Both test files passed `node --check`; `git diff --check` passed. The VM-based `.ts` parity runner is not `tsc` or Vitest.
 - Node.js 20.19.2 is available; npm, npx, Vitest, `tsc`, and local `node_modules` are absent. No dependencies installed. Full CI, TypeScript type-check, package `npm run` invocation, full format conformance and biological validity remain unverified. No merge, force-push, deployment, publication of a product, license change, or `main` modification.
+
+
+## Follow-up — test-generator and quality-offset audit (2026-12-26 T1)
+
+Correction to the prior corpus description: the fixed-seed LCG used `% 4` on its low bits, and the checked-in 500-file generator actually produced 500 single-record files despite intending 1–4 records. T1 now samples the high bits for bounded choices and asserts that all record counts 1–4 and both LF/CRLF occur. The parity corpus now contains 5,000 files; it contains 12,537 records across 5,000 inputs (1,218/1,257/1,295/1,230 files with 1/2/3/4 records). A new regression also checks an encoding-ambiguous quality byte: `h` (ASCII 104) maps to Q71 under the declared +33 profile (while +64 would yield Q40), and the embedded UI continues to disclose `Phred+33 assumido`.
+
+This verifies deterministic parser behavior and variant disclosure only. It does not infer file provenance, validate sequencing quality, or establish biological or clinical correctness.
