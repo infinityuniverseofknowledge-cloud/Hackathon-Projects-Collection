@@ -50,6 +50,7 @@ function makeValidCorpus() {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state;
   };
+  const pick = (limit) => Math.floor((next() / 0x100000000) * limit);
   const alphabet = 'ACGTURYSWKMBDHVN';
   const wrap = (value, width) => {
     const result = [];
@@ -59,25 +60,25 @@ function makeValidCorpus() {
     return result;
   };
   const corpus = [];
-  for (let sample = 0; sample < 500; sample += 1) {
-    const eol = next() % 2 === 0 ? '\n' : '\r\n';
+  for (let sample = 0; sample < 5000; sample += 1) {
+    const eol = pick(2) === 0 ? '\n' : '\r\n';
     const lines = [];
     const expected = [];
-    const recordCount = 1 + (next() % 4);
+    const recordCount = 1 + (pick(4));
     for (let record = 0; record < recordCount; record += 1) {
-      const length = 1 + (next() % 128);
+      const length = 1 + (pick(128));
       let sequence = '';
       let qualities = '';
       for (let index = 0; index < length; index += 1) {
-        const base = alphabet[next() % alphabet.length];
-        sequence += next() % 2 === 0 ? base : base.toLowerCase();
-        qualities += String.fromCharCode(33 + (next() % 94));
+        const base = alphabet[pick(alphabet.length)];
+        sequence += pick(2) === 0 ? base : base.toLowerCase();
+        qualities += String.fromCharCode(33 + (pick(94)));
       }
-      const title = `parity${sample}_${record} note${next() % 100000}`;
+      const title = `parity${sample}_${record} note${pick(100000)}`;
       lines.push(`@${title}`);
-      lines.push(...wrap(sequence, 1 + (next() % 31)));
-      lines.push(next() % 2 === 0 ? `+${title}` : '+');
-      lines.push(...wrap(qualities, 1 + (next() % 37)));
+      lines.push(...wrap(sequence, 1 + (pick(31))));
+      lines.push(pick(2) === 0 ? `+${title}` : '+');
+      lines.push(...wrap(qualities, 1 + (pick(37))));
       expected.push({
         id: title.split(/\s+/)[0],
         sequence: sequence.toUpperCase(),
@@ -86,7 +87,7 @@ function makeValidCorpus() {
       });
     }
     corpus.push({
-      text: lines.join(eol) + (next() % 2 === 0 ? eol : ''),
+      text: lines.join(eol) + (pick(2) === 0 ? eol : ''),
       expected,
     });
   }
@@ -94,7 +95,9 @@ function makeValidCorpus() {
 }
 
 test('modular and embedded parsers match generated FASTQ records', () => {
-  for (const [index, sample] of makeValidCorpus().entries()) {
+  const corpus = makeValidCorpus();
+  assert.deepEqual([...new Set(corpus.map((sample) => sample.expected.length))].sort((a, b) => a - b), [1, 2, 3, 4]);
+  for (const [index, sample] of corpus.entries()) {
     assert.deepEqual(embeddedParser(sample.text), sample.expected, `embedded sample ${index}`);
     assert.deepEqual(modularParser(sample.text), sample.expected, `modular sample ${index}`);
   }
@@ -115,6 +118,16 @@ test('both parsers accept a repeated identifier with or without the optional des
     assert.deepEqual(embeddedParser(text), expected, `embedded fixture ${index}`);
     assert.deepEqual(modularParser(text), expected, `modular fixture ${index}`);
   }
+});
+
+test('both parsers keep the declared Phred+33 mapping for an ambiguous quality byte', () => {
+  const text = '@offset-ambiguous\nA\n+\nh\n';
+  const expected = [{ id: 'offset-ambiguous', sequence: 'A', qualities: 'h', qscores: [71] }];
+  assert.equal('h'.charCodeAt(0), 104);
+  assert.equal(104 - 33, 71);
+  assert.equal(104 - 64, 40);
+  assert.deepEqual(embeddedParser(text), expected);
+  assert.deepEqual(modularParser(text), expected);
 });
 
 test('both parsers reject malformed FASTQ fixtures', () => {
