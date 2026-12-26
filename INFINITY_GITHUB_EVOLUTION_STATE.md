@@ -73,3 +73,9 @@ No product in this branch is declared ready for sale. CSVGuard is an experimenta
 - Evidência no commit 34af69ddb5105e7458ef7028688915ca5e33dc09, Node v20.19.2: 9/9 grupos de transação 3D passaram, incluindo falhas antes/depois do detach, descarte e retry. Controle negativo com produção de PR #12 (d7cbdc...) falhou como esperado na asserção que detecta a exceção pós-commit; node --check do harness passou.
 - FEN, sem mudanças de código neste slot: suíte offline da PR #16, head 75302ed84ff60eb66d4a0b0ce904e8d97babf095, passou 23 grupos. CI não foi executado.
 - Não executei navegador do produto, FileReader real ou runtime Three.js; nenhum resultado de acessibilidade é afirmado. O branch permanece empilhado sobre PR #12; requer revisão e integração coordenada com a base.
+
+## Revalidação integrada do slot 2026-12-26T2
+- No commit 4dd8443b8fb901486bd933fe18ca0849f6090306, Node v20.19.2: node tools/test_fen_room_import.js passou 26 grupos offline (3 parser FEN, 10 importação JSON/arquivo, 4 handlers FEN, 9 transação 3D).
+- node --check passou em 5 scripts de teste. tools/test_room_import.js agora verifica descarte e estado aplicado, não o detalhe interno clearRoomSilent.
+- Suíte FEN separada no head da PR #16 (75302ed84ff60eb66d4a0b0ce904e8d97babf095): 23 grupos offline passaram; branch #16 não foi editada.
+- Controle negativo na base PR #12 (d7cbdc72767ed37f6f6c56193a3dd8ad3e4ff093) dispara a exceção simulada no descarte do objeto anterior, confirmando que a regressão é detectada.
