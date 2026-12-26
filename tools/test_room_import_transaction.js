@@ -57,7 +57,7 @@ function makeRoomContext() {
     clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [],
     sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0,
     failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false,
-    failObjectAddAfterAttachAt: null, failObjectRemoveBeforeDetachAt: null, objectRemoves: 0, failDisposeOld: false
+    failObjectAddAfterAttachAt: null, failObjectRemoveBeforeDetachAt: null, failObjectRemoveAfterDetachAt: null, objectRemoves: 0, failDisposeOld: false
   };
   function makeGroup() {
     return {
@@ -124,6 +124,7 @@ function makeRoomContext() {
       const index = this.children.indexOf(object);
       if (index !== -1) this.children.splice(index, 1);
       if (object.parent === this) object.parent = null;
+      if (state.failObjectRemoveAfterDetachAt === state.objectRemoves) throw new Error('simulated removal error after detach');
     }
   };
   oldObject.parent = objectsGroup;
@@ -322,6 +323,21 @@ test('falha de remoção do objeto antigo fica pendente e é tentada novamente',
   context.applyRoomData(validRoom({ objects: [] }));
   assert.equal(APP.pendingRoomImportCleanup.length, 0);
   assert.equal(oldObject.parent, null);
+  assert.equal(objectsGroup.children.length, 0);
+});
+
+test('falha após desanexar objeto antigo não aborta nova importação', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const oldObject = APP.objects[0];
+  state.failObjectRemoveAfterDetachAt = 1;
+  assert.doesNotThrow(() => context.applyRoomData(validRoom()));
+  assert.equal(APP.roomW, 10);
+  assert.equal(APP.objects.length, 1);
+  assert.equal(oldObject.parent, null);
+  assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+  state.failObjectRemoveAfterDetachAt = null;
+  context.applyRoomData(validRoom({ objects: [] }));
+  assert.equal(APP.pendingRoomImportCleanup.length, 0);
   assert.equal(objectsGroup.children.length, 0);
 });
 
