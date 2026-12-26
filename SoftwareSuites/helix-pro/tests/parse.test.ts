@@ -23,6 +23,45 @@ describe('parseFASTQ', () => {
     expect(r).toHaveLength(1);
     expect(r[0].qscores).toEqual([40, 40, 40, 40]);
   });
+
+  it('parses wrapped sequence and quality lines with an exact repeated title', () => {
+    const r = parseFASTQ('@read 1 details\nacg\nTN\n+read 1 details\n!!\n###\n');
+    expect(r).toHaveLength(1);
+    expect(r[0].id).toBe('read');
+    expect(r[0].sequence).toBe('ACGTN');
+    expect(r[0].qualities).toBe('!!###');
+    expect(r[0].qscores).toEqual([0, 0, 2, 2, 2]);
+  });
+
+  it('parses multiple records when quality lines contain delimiter-like characters', () => {
+    const r = parseFASTQ('@one\nACG\n+\n@+!\n@two\nTN\n+\nII\n');
+    expect(r).toHaveLength(2);
+    expect(r[0].qscores).toEqual([31, 10, 0]);
+    expect(r[1].sequence).toBe('TN');
+  });
+
+  it('accepts CRLF and maps printable Phred+33 boundary characters', () => {
+    const r = parseFASTQ('@r\r\nAC\r\n+\r\n!~\r\n');
+    expect(r[0].qscores).toEqual([0, 93]);
+  });
+
+  it('maps every printable Sanger quality character to its Phred+33 score', () => {
+    const qualities = Array.from({ length: 94 }, (_, index) => String.fromCharCode(33 + index)).join('');
+    const r = parseFASTQ(`@all-scores\n${'A'.repeat(qualities.length)}\n+\n${qualities}`);
+    expect(r[0].qscores).toEqual(Array.from({ length: 94 }, (_, index) => index));
+  });
+
+  it('rejects invalid headers, sequence symbols, and mismatched titles', () => {
+    expect(() => parseFASTQ('read\nA\n+\n!\n')).toThrow(/expected an "@" title line/);
+    expect(() => parseFASTQ('@r\nACX\n+\n!!!\n')).toThrow(/outside the supported IUPAC/);
+    expect(() => parseFASTQ('@r description\nACGT\n+other\nIIII\n')).toThrow(/does not match the header/);
+  });
+
+  it('rejects quality strings that do not match sequence length or encoding', () => {
+    expect(() => parseFASTQ('@r\nACGT\n+\nIII\n')).toThrow(/quality string is shorter/);
+    expect(() => parseFASTQ('@r\nAC\n+\nIII\n')).toThrow(/quality string is longer/);
+    expect(() => parseFASTQ('@r\nA\n+\n \n')).toThrow(/printable ASCII 33-126/);
+  });
 });
 
 describe('parsePDB', () => {
