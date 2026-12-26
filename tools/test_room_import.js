@@ -176,7 +176,10 @@ test('Room JSON válido valida e aplica dimensões, jogador e objetos', () => {
   assert.equal(normalized.objects.length, 1);
   assert.equal(normalized.objects[0].pos[0], 1);
   context.applyRoomData(validRoom());
-  assert.equal(state.clearCalls, 1);
+  assert.equal(state.clearCalls, 0);
+  assert.equal(state.disposed, 1);
+  assert.equal(APP.selected, null);
+  assert.equal(APP.objects[0].userData.def.name, 'Cadeira');
   assert.equal(state.buildCalls, 1);
   assert.equal(state.updateCalls, 1);
   assert.equal(APP.roomW, 10);
@@ -243,7 +246,8 @@ test('importador local lê JSON válido e sempre limpa o input', () => {
   context.importRoomFile({ target: input });
   assert.equal(input.value, '');
   assert.equal(APP.objects.length, 1);
-  assert.equal(state.clearCalls, 1);
+  assert.equal(state.clearCalls, 0);
+  assert.equal(state.disposed, 1);
   assert.equal(state.toasts.at(-1), 'Importado');
 });
 
@@ -282,7 +286,8 @@ test('importação mais recente vence leituras fora de ordem', () => {
   pending[0].onload();
   assert.equal(APP.roomW, 9);
   assert.equal(APP.objects, appliedObjects);
-  assert.equal(state.clearCalls, 1);
+  assert.equal(state.clearCalls, 0);
+  assert.equal(state.disposed, 1);
   assert.equal(input.value, '');
 });
 

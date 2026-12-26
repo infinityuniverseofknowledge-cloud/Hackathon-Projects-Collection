@@ -57,7 +57,7 @@ function makeRoomContext() {
     clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [],
     sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0,
     failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false,
-    failObjectAddAfterAttachAt: null
+    failObjectAddAfterAttachAt: null, failObjectRemoveBeforeDetachAt: null, failObjectRemoveAfterDetachAt: null, objectRemoves: 0, failDisposeOld: false
   };
   function makeGroup() {
     return {
@@ -114,11 +114,20 @@ function makeRoomContext() {
     children: [oldObject],
     add(object) {
       this.children.push(object);
+      object.parent = this;
       state.objectAdds += 1;
       if (state.failObjectAddAfterAttachAt === state.objectAdds) throw new Error('simulated object group add error');
     },
-    remove(object) { const index = this.children.indexOf(object); if (index !== -1) this.children.splice(index, 1); }
+    remove(object) {
+      state.objectRemoves += 1;
+      if (state.failObjectRemoveBeforeDetachAt === state.objectRemoves) throw new Error('simulated old object removal error');
+      const index = this.children.indexOf(object);
+      if (index !== -1) this.children.splice(index, 1);
+      if (object.parent === this) object.parent = null;
+      if (state.failObjectRemoveAfterDetachAt === state.objectRemoves) throw new Error('simulated removal error after detach');
+    }
   };
+  oldObject.parent = objectsGroup;
   function makeObject() {
     return {
       position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
@@ -159,7 +168,10 @@ function makeRoomContext() {
     },
     updateCount() { state.updateCalls += 1; },
     objectsGroup,
-    disposeNode() { state.disposed += 1; }
+    disposeNode(object) {
+      state.disposed += 1;
+      if (state.failDisposeOld && object && object.old) throw new Error('simulated old object disposal error');
+    }
   };
   installFunctions(context, roomSource, ['buildRoomTransaction', 'validateRoomData', 'applyRoomData', 'importRoomFile', 'escapeHTMLAttribute']);
   return { context, APP, state, objectsGroup };
@@ -274,6 +286,59 @@ test('falha ao anexar objeto importado mantém intacta a sala anterior', () => {
   assert.deepEqual(objectsGroup.children, oldObjects);
   assert.equal(state.objectAdds, 2);
   assert.equal(state.disposed, 2);
+});
+
+test('falha ao liberar objeto anterior não desfaz importação concluída', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const oldObject = APP.objects[0];
+  state.failDisposeOld = true;
+  assert.doesNotThrow(() => context.applyRoomData(validRoom()));
+  assert.equal(APP.roomW, 10);
+  assert.equal(APP.objects.length, 1);
+  assert.equal(APP.objects[0].userData.def.name, 'Cadeira');
+  assert.equal(APP.selected, null);
+  assert.equal(objectsGroup.children.length, 1);
+  assert.equal(objectsGroup.children[0], APP.objects[0]);
+  assert.equal(APP.pendingRoomImportCleanup.length, 1);
+  assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+  assert.equal(state.updateCalls, 1);
+  assert.match(state.toasts[state.toasts.length - 1], /cleanup/i);
+  state.failDisposeOld = false;
+  context.applyRoomData(validRoom({ objects: [] }));
+  assert.equal(APP.pendingRoomImportCleanup.length, 0);
+  assert.equal(objectsGroup.children.length, 0);
+  assert.equal(state.updateCalls, 2);
+});
+
+test('falha de remoção do objeto antigo fica pendente e é tentada novamente', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const oldObject = APP.objects[0];
+  state.failObjectRemoveBeforeDetachAt = 1;
+  assert.doesNotThrow(() => context.applyRoomData(validRoom()));
+  assert.equal(APP.roomW, 10);
+  assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+  assert.equal(oldObject.parent, objectsGroup);
+  assert.equal(objectsGroup.children.length, 2);
+  state.failObjectRemoveBeforeDetachAt = null;
+  context.applyRoomData(validRoom({ objects: [] }));
+  assert.equal(APP.pendingRoomImportCleanup.length, 0);
+  assert.equal(oldObject.parent, null);
+  assert.equal(objectsGroup.children.length, 0);
+});
+
+test('falha após desanexar objeto antigo não aborta nova importação', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const oldObject = APP.objects[0];
+  state.failObjectRemoveAfterDetachAt = 1;
+  assert.doesNotThrow(() => context.applyRoomData(validRoom()));
+  assert.equal(APP.roomW, 10);
+  assert.equal(APP.objects.length, 1);
+  assert.equal(oldObject.parent, null);
+  assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+  state.failObjectRemoveAfterDetachAt = null;
+  context.applyRoomData(validRoom({ objects: [] }));
+  assert.equal(APP.pendingRoomImportCleanup.length, 0);
+  assert.equal(objectsGroup.children.length, 0);
 });
 
 console.log('Passed ' + passed + ' 3D transaction groups.');
