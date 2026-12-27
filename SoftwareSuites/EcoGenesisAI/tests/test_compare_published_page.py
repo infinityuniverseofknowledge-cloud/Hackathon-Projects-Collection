@@ -91,6 +91,19 @@ class PublishedPageComparatorTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(CompareError):
                 fetch_published_page(OWNER, REPO, url, opener=forbidden_opener)
 
+    def test_rejects_encoded_path_controls_before_network(self):
+        invalid_paths = ["bad%00path", "bad%0Apath", "bad%7Fpath", "bad%20path"]
+
+        def forbidden_opener(*args, **kwargs):
+            self.fail("network must not be called for an encoded control or whitespace path")
+
+        for path in invalid_paths:
+            url = URL + path
+            with self.subTest(path=path), self.assertRaisesRegex(
+                CompareError, "encoded whitespace/control"
+            ):
+                fetch_published_page(OWNER, REPO, url, opener=forbidden_opener)
+
     def test_rejects_redirect_outside_owner_or_repository(self):
         handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
         request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
