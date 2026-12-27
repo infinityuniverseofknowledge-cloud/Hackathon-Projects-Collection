@@ -54,8 +54,8 @@ function installFunctions(context, source, names) {
 
 function makeRoomContext() {
   const state = {
-    clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [],
-    sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0,
+    clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [], fileReaders: [],
+    sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0, failFileReadCall: false, failFileReaderConstructor: false,
     failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false,
     failObjectAddAfterAttachAt: null, failObjectRemoveBeforeDetachAt: null, failObjectRemoveAfterDetachAt: null, objectRemoves: 0, failDisposeOld: false
   };
@@ -140,6 +140,21 @@ function makeRoomContext() {
   context = {
     APP,
     BUILDERS: { box: true, chair: true, explode: true },
+    FileReader: function () {
+      if (state.failFileReaderConstructor) throw new Error('simulated FileReader constructor error');
+      const reader = this;
+      reader.result = null;
+      reader.onload = null;
+      reader.onerror = null;
+      reader.readAsText = function (file) {
+        reader.file = file;
+        if (state.failFileReadCall) {
+          state.failFileReadCall = false;
+          throw new Error('simulated FileReader read error');
+        }
+      };
+      state.fileReaders.push(reader);
+    },
     Object,
     Array,
     Math,
@@ -186,14 +201,215 @@ function validRoom(overrides = {}) {
   }, overrides);
 }
 
-function validRoom(overrides = {}) {
-  return Object.assign({
-    version: 2, roomW: 10, roomD: 12, roomH: 3,
-    wallColor: '#ffffff', floorColor: '#123456', ceilColor: '#abcdef',
-    player: { x: 0, z: 0, yaw: 1, pitch: 0.2 },
-    objects: [{ def: { name: 'Cadeira', type: 'chair', color: '#aabbcc', w: 1, h: 1, d: 1 }, pos: [1, 0, 2], rotY: Math.PI / 4, scale: 1 }]
-  }, overrides);
-}
+test('importação JSON válida aplica a sala e limpa o seletor de arquivo', () => {
+  const { context, APP, state } = makeRoomContext();
+  const input = { files: [{ name: 'room.json', size: 100 }], value: 'room.json' };
+  context.importRoomFile({ target: input });
+  assert.equal(state.fileReaders.length, 1);
+  assert.equal(state.fileReaders[0].file.name, 'room.json');
+  state.fileReaders[0].result = JSON.stringify(validRoom());
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 10);
+  assert.equal(APP.objects.length, 1);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Importado');
+});
+
+test('falha ao construir objeto por arquivo preserva a sala anterior', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const previousSelection = APP.selected;
+  const previousRoomGroup = context.roomGroup;
+  const input = { files: [{ name: 'builder-error.json', size: 100 }], value: 'builder-error.json' };
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].result = JSON.stringify(validRoom({ objects: [{
+    def: { name: 'Falha', type: 'explode', color: '#aabbcc', w: 1, h: 1, d: 1 },
+    pos: [0, 0, 0], rotY: 0, scale: 1
+  }] }));
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(APP.selected, previousSelection);
+  assert.equal(context.roomGroup, previousRoomGroup);
+  assert.deepEqual(objectsGroup.children, [previousObjects[0]]);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao importar JSON');
+});
+
+test('falha ao reconstruir a sala durante importação por arquivo reverte o estado', () => {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const previousRoomGroup = context.roomGroup;
+  const previousPlayer = { x: APP.player.pos.x, y: APP.player.pos.y, z: APP.player.pos.z };
+  const input = { files: [{ name: 'room-build-error.json', size: 100 }], value: 'room-build-error.json' };
+  state.failBuild = true;
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].result = JSON.stringify(validRoom({ roomW: 9 }));
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(APP.selected.old, true);
+  assert.equal(context.roomGroup, previousRoomGroup);
+  assert.deepEqual(objectsGroup.children, [previousObjects[0]]);
+  assert.deepEqual({ x: APP.player.pos.x, y: APP.player.pos.y, z: APP.player.pos.z }, previousPlayer);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao importar JSON');
+});
+
+test('JSON malformado não altera a sala existente', () => {
+  const { context, APP, state } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const input = { files: [{ name: 'invalid.json', size: 10 }], value: 'invalid.json' };
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].result = '{';
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao importar JSON');
+});
+
+test('arquivo no limite exato de 2 MB é aceito', () => {
+  const { context, APP, state } = makeRoomContext();
+  const maxBytes = 2 * 1024 * 1024;
+  const room = validRoom({ objects: [] });
+  room.padding = '';
+  const initial = JSON.stringify(room);
+  room.padding = 'x'.repeat(maxBytes - initial.length);
+  const text = JSON.stringify(room);
+  assert.equal(text.length, maxBytes);
+  const input = { files: [{ name: 'limit.json', size: maxBytes }], value: 'limit.json' };
+  context.importRoomFile({ target: input });
+  assert.equal(state.fileReaders.length, 1);
+  state.fileReaders[0].result = text;
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 10);
+  assert.equal(APP.objects.length, 0);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Importado');
+});
+
+test('metadados de tamanho inválidos são rejeitados antes de abrir o leitor', () => {
+  const { context, APP, state } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const input = { files: [], value: '' };
+  for (const size of [NaN, Infinity, -1, 1.5, '12']) {
+    input.files = [{ name: 'invalid-size.json', size }];
+    input.value = 'invalid-size.json';
+    context.importRoomFile({ target: input });
+    assert.equal(input.value, '');
+  }
+  assert.equal(state.fileReaders.length, 0);
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(state.toasts.length, 5);
+});
+
+test('resultado do leitor não textual é recusado sem mutar a sala', () => {
+  const { context, APP, state } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const input = { files: [{ name: 'non-text.json', size: 20 }], value: 'non-text.json' };
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].result = new ArrayBuffer(4);
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao importar JSON');
+});
+
+test('resultado do leitor acima de 2 MB é recusado mesmo com tamanho declarado pequeno', () => {
+  const { context, APP, state } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const input = { files: [{ name: 'oversized.json', size: 10 }], value: 'oversized.json' };
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].result = JSON.stringify(Object.assign(validRoom({ objects: [] }), { padding: 'x'.repeat(2 * 1024 * 1024) }));
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao importar JSON');
+});
+
+test('importação JSON acima de 2 MB é recusada antes de abrir o leitor', () => {
+  const { context, APP, state } = makeRoomContext();
+  const input = { files: [{ name: 'large.json', size: 2 * 1024 * 1024 + 1 }], value: 'large.json' };
+  context.importRoomFile({ target: input });
+  assert.equal(state.fileReaders.length, 0);
+  assert.equal(APP.roomW, 12);
+  assert.equal(input.value, '');
+  assert.match(state.toasts.at(-1), /2 MB/);
+});
+
+test('callback atrasado de seleção anterior não sobrescreve importação nova', () => {
+  const { context, APP, state } = makeRoomContext();
+  const input = { files: [{ name: 'old.json', size: 100 }], value: 'old.json' };
+  context.importRoomFile({ target: input });
+  input.files = [{ name: 'new.json', size: 100 }];
+  input.value = 'new.json';
+  context.importRoomFile({ target: input });
+  assert.equal(state.fileReaders.length, 2);
+  state.fileReaders[0].result = JSON.stringify(validRoom({ roomW: 9 }));
+  state.fileReaders[0].onload();
+  assert.equal(APP.roomW, 12);
+  state.fileReaders[1].result = JSON.stringify(validRoom({ roomW: 8 }));
+  state.fileReaders[1].onload();
+  assert.equal(APP.roomW, 8);
+  assert.equal(input.value, '');
+  assert.deepEqual(state.toasts, ['Importado']);
+});
+
+test('erro de leitura obsoleto não altera a seleção mais recente', () => {
+  const { context, APP, state } = makeRoomContext();
+  const input = { files: [{ name: 'old.json', size: 100 }], value: 'old.json' };
+  context.importRoomFile({ target: input });
+  input.files = [{ name: 'new.json', size: 100 }];
+  input.value = 'new.json';
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].onerror();
+  assert.equal(APP.roomW, 12);
+  assert.equal(input.value, 'new.json');
+  assert.deepEqual(state.toasts, []);
+  state.fileReaders[1].result = JSON.stringify(validRoom({ roomW: 8 }));
+  state.fileReaders[1].onload();
+  assert.equal(APP.roomW, 8);
+  assert.equal(input.value, '');
+  assert.deepEqual(state.toasts, ['Importado']);
+});
+
+test('erro de leitura assíncrona preserva a sala anterior', () => {
+  const { context, APP, state } = makeRoomContext();
+  const previousObjects = APP.objects;
+  const input = { files: [{ name: 'broken.json', size: 100 }], value: 'broken.json' };
+  context.importRoomFile({ target: input });
+  state.fileReaders[0].onerror();
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao ler arquivo');
+});
+
+test('exceção no construtor de FileReader é tratada e preserva a sala', () => {
+  const { context, APP, state } = makeRoomContext();
+  const previousObjects = APP.objects;
+  state.failFileReaderConstructor = true;
+  const input = { files: [{ name: 'broken.json', size: 100 }], value: 'broken.json' };
+  assert.doesNotThrow(() => context.importRoomFile({ target: input }));
+  assert.equal(APP.roomW, 12);
+  assert.equal(APP.objects, previousObjects);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao ler arquivo');
+});
+
+test('exceção síncrona ao iniciar leitura limpa o seletor e mantém a sala', () => {
+  const { context, APP, state } = makeRoomContext();
+  state.failFileReadCall = true;
+  const input = { files: [{ name: 'broken.json', size: 100 }], value: 'broken.json' };
+  context.importRoomFile({ target: input });
+  assert.equal(APP.roomW, 12);
+  assert.equal(input.value, '');
+  assert.equal(state.toasts.at(-1), 'Erro ao ler arquivo');
+});
 
 test('troca 3D bem-sucedida instala novo grupo e libera o anterior', () => {
   const { context, state } = makeRoomContext();
