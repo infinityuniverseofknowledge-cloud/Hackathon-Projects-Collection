@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from html.parser import HTMLParser
@@ -14,6 +15,9 @@ from urllib.parse import urlsplit
 MAX_HTML_BYTES = 4 * 1024 * 1024
 MAX_REFERENCES_PER_FILE = 5_000
 MAX_TOTAL_REFERENCES = 50_000
+_CDNJS_VERSION_SEGMENT_RE = re.compile(
+    r"(?:r[0-9]+|v?[0-9]+(?:\.[0-9]+)*(?:[-+][0-9A-Za-z.-]+)?)"
+)
 
 
 class AuditError(Exception):
@@ -70,6 +74,46 @@ def _external_target(value):
     return {"origin": origin, "url": origin + parsed.path}
 
 
+def _cdn_version_segment(url):
+    """Return a known-CDN marker and path version, without resolving packages."""
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    parts = [part for part in parsed.path.split("/") if part]
+    if host == "cdn.jsdelivr.net" and parts[:1] == ["npm"]:
+        if len(parts) < 2:
+            return True, None
+        package_index = 2 if parts[1].startswith("@") else 1
+        if len(parts) <= package_index:
+            return True, None
+        package = parts[package_index]
+        if "@" not in package:
+            return True, None
+        version = package.rsplit("@", 1)[1]
+        return True, version or None
+    if host == "unpkg.com":
+        if not parts:
+            return True, None
+        package_index = 1 if parts[0].startswith("@") else 0
+        if len(parts) <= package_index:
+            return True, None
+        package = parts[package_index]
+        if "@" not in package:
+            return True, None
+        version = package.rsplit("@", 1)[1]
+        return True, version or None
+    if host == "cdnjs.cloudflare.com" and parts[:2] == ["ajax", "libs"]:
+        # CDNJS URLs use /ajax/libs/<library>/<version>/<file>. Without a
+        # version, the would-be segment can be a filename (e.g. three.min.js).
+        # Keep only version-shaped tokens; do not infer one from path position.
+        if len(parts) < 4:
+            return True, None
+        candidate = parts[3]
+        if _CDNJS_VERSION_SEGMENT_RE.fullmatch(candidate):
+            return True, candidate
+        return True, None
+    return False, None
+
+
 class _ResourceParser(HTMLParser):
     """Collect explicit external script/style loads and external base hrefs."""
 
@@ -119,6 +163,10 @@ class _ResourceParser(HTMLParser):
         }
         if tag in {"script", "link"}:
             record["integrity_attribute_present"] = "integrity" in attrs
+            known_cdn, version_segment = _cdn_version_segment(target["url"])
+            if known_cdn:
+                record["cdn_version_segment_known"] = True
+                record["cdn_version_segment"] = version_segment
         self.references.append(record)
 
 
@@ -212,6 +260,15 @@ def scan_repository(root):
         "unique_external_resource_urls": len({item["url"] for item in resources}),
         "unique_external_origins": len({item["origin"] for item in resources}),
         "resources_with_integrity_attribute": sum(item.get("integrity_attribute_present", False) for item in resources),
+        "known_cdn_resource_references": sum(item.get("cdn_version_segment_known", False) for item in resources),
+        "known_cdn_references_with_version_segment": sum(
+            item.get("cdn_version_segment_known", False) and bool(item.get("cdn_version_segment"))
+            for item in resources
+        ),
+        "known_cdn_references_without_version_segment": sum(
+            item.get("cdn_version_segment_known", False) and not item.get("cdn_version_segment")
+            for item in resources
+        ),
         "external_base_href_references": sum(item["kind"] == "base_href" for item in references),
         "external_references": references,
         "skipped_files": sorted(skipped, key=lambda item: (item["path"], item["status"])),
