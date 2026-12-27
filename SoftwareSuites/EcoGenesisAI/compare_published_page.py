@@ -46,6 +46,8 @@ def _validate_pages_url(owner: str, repo: str, url: str):
     if parts.query or parts.fragment:
         raise CompareError("published URL must not contain a query or fragment")
     decoded_path = unquote(parts.path)
+    if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in decoded_path):
+        raise CompareError("published URL path contains encoded whitespace/control characters")
     if "%" in decoded_path or "\\" in decoded_path:
         raise CompareError("published URL path has unsupported encoding")
     if decoded_path != f"/{repo}" and not decoded_path.startswith(f"/{repo}/"):
