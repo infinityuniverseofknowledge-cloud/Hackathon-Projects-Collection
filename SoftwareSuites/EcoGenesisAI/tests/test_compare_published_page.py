@@ -104,6 +104,14 @@ class PublishedPageComparatorTests(unittest.TestCase):
             ):
                 fetch_published_page(OWNER, REPO, url, opener=forbidden_opener)
 
+    def test_rejects_encoded_path_separator_before_network(self):
+        invalid_paths = ["part%2Fchild", "part%2fchild"]
+        def forbidden_opener(*args, **kwargs):
+            self.fail("network must not be called for an encoded path separator")
+        for path in invalid_paths:
+            with self.subTest(path=path), self.assertRaisesRegex(CompareError, "encoded path separator"):
+                fetch_published_page(OWNER, REPO, URL + path, opener=forbidden_opener)
+
     def test_rejects_redirect_outside_owner_or_repository(self):
         handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
         request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
@@ -122,11 +130,10 @@ class PublishedPageComparatorTests(unittest.TestCase):
 
     def test_rejects_redirect_that_decodes_an_encoded_path_separator(self):
         encoded_url = URL + "part%2Fchild"
-        decoded_url = URL + "part/child"
-        handler = _SafePagesRedirectHandler(OWNER, REPO, encoded_url)
-        request = __import__("urllib.request", fromlist=["Request"]).Request(encoded_url)
-        with self.assertRaisesRegex(CompareError, "changed the requested path"):
-            handler.redirect_request(request, None, 302, "Found", {}, decoded_url)
+        handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
+        request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
+        with self.assertRaisesRegex(CompareError, "encoded path separator"):
+            handler.redirect_request(request, None, 302, "Found", {}, encoded_url)
 
     def test_response_must_be_successful_html_without_compression(self):
         cases = [
@@ -160,14 +167,13 @@ class PublishedPageComparatorTests(unittest.TestCase):
 
     def test_encoded_separator_redirect_cannot_fake_an_exact_match(self):
         body = b"<html>candidate</html>"
-        encoded_url = URL + "part%2Fchild"
-        response = FakeResponse(body, final_url=URL + "part/child")
+        response = FakeResponse(body, final_url=URL + "part%2Fchild")
         with tempfile.TemporaryDirectory() as directory:
             local = Path(directory) / "candidate.html"
             local.write_bytes(body)
-            with self.assertRaisesRegex(CompareError, "changed the requested path"):
+            with self.assertRaisesRegex(CompareError, "encoded path separator"):
                 compare_published_page(
-                    str(local), OWNER, REPO, encoded_url,
+                    str(local), OWNER, REPO, URL,
                     opener=lambda request, timeout: response,
                 )
 
