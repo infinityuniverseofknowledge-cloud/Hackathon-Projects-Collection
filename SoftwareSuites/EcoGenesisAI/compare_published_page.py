@@ -45,6 +45,8 @@ def _validate_pages_url(owner: str, repo: str, url: str):
         raise CompareError("published URL must stay on the owner's github.io host")
     if parts.query or parts.fragment:
         raise CompareError("published URL must not contain a query or fragment")
+    if re.search(r"%(?:2f)", parts.path, re.IGNORECASE):
+        raise CompareError("published URL path contains an encoded path separator")
     decoded_path = unquote(parts.path)
     if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in decoded_path):
         raise CompareError("published URL path contains encoded whitespace/control characters")
