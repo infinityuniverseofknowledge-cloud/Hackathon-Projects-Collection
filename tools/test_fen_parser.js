@@ -94,13 +94,25 @@ test('FEN exige exatamente um rei de cada cor', () => {
   assert.doesNotThrow(() => chess.fenToBoard(startFen));
 });
 
-test('FEN com en passant válido para o turno', () => {
+test('FEN com en passant válido para o turno, mesmo sem captura adjacente', () => {
   const board = chess.fenToBoard('r3k3/8/8/8/3pP3/8/8/4K2R b Kq e3 0 7');
   assert.equal(board.turn, -1);
   assert.equal(board.castling, 9);
   assert.equal(board.epSquare, nameToSquare('e3'));
   assert.equal(board.halfmove, 0);
   assert.equal(board.fullmove, 7);
+  assert.doesNotThrow(() => chess.fenToBoard('4k3/8/8/4p3/8/8/8/4K3 w - e6 0 1'));
+});
+
+test('FEN rejeita en passant incompatível com o último lance', () => {
+  const invalid = [
+    '4k3/8/4N3/4p3/8/8/8/4K3 w - e6 0 1',
+    '4k3/8/8/8/8/8/8/4K3 w - e6 0 1',
+    '4k3/8/8/4P3/8/8/8/4K3 w - e6 0 1',
+    '4k3/4n3/8/4p3/8/8/8/4K3 w - e6 0 1',
+    '4k3/8/8/4p3/8/8/8/4K3 w - e6 1 1'
+  ];
+  for (const fen of invalid) assert.throws(() => chess.fenToBoard(fen), undefined, fen);
 });
 
 test('FEN rejeita campos, casas, metadados e contadores inválidos', () => {
@@ -126,6 +138,45 @@ test('FEN rejeita campos, casas, metadados e contadores inválidos', () => {
   ];
   for (const fen of invalid) assert.throws(() => chess.fenToBoard(fen), undefined, fen); assert.doesNotThrow(() => chess.fenToBoard(startFen.padEnd(512, ' ')));
   assert.throws(() => chess.fenToBoard(null));
+});
+
+
+test('FEN serializado preserva tabuleiro em 256 posições determinísticas', () => {
+  let seed = 0x0f3a9c17;
+  function random(limit) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % limit;
+  }
+  const pieceChar = { 1: 'p', 2: 'n', 3: 'b', 4: 'r', 5: 'q', 6: 'k' };
+  for (let sample = 0; sample < 256; sample += 1) {
+    const squares = new Array(64).fill(0);
+    const whiteKing = random(64);
+    let blackKing = random(64);
+    while (blackKing === whiteKing) blackKing = random(64);
+    squares[whiteKing] = 6;
+    squares[blackKing] = -6;
+    const values = [0, 0, 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+    for (let i = 0; i < 64; i += 1) if (i !== whiteKing && i !== blackKing) squares[i] = values[random(values.length)];
+    const ranks = [];
+    for (let row = 0; row < 8; row += 1) {
+      let text = '', empty = 0;
+      for (let file = 0; file < 8; file += 1) {
+        const value = squares[row * 8 + file];
+        if (value === 0) { empty += 1; continue; }
+        if (empty) { text += String(empty); empty = 0; }
+        const piece = pieceChar[Math.abs(value)];
+        text += value > 0 ? piece.toUpperCase() : piece;
+      }
+      if (empty) text += String(empty);
+      ranks.push(text);
+    }
+    const turn = random(2) ? 'w' : 'b';
+    const fen = ranks.join('/') + ` ${turn} - - 0 ${sample + 1}`;
+    const parsed = chess.fenToBoard(fen);
+    assert.deepEqual(Array.from(parsed.squares), squares, `board round-trip ${sample}`);
+    assert.equal(parsed.turn, turn === 'w' ? 1 : -1, `turn round-trip ${sample}`);
+    assert.equal(parsed.fullmove, sample + 1, `counter round-trip ${sample}`);
+  }
 });
 
 console.log('Passed ' + passed + ' FEN parser groups.');
