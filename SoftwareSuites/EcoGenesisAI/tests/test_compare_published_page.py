@@ -91,14 +91,49 @@ class PublishedPageComparatorTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(CompareError):
                 fetch_published_page(OWNER, REPO, url, opener=forbidden_opener)
 
+    def test_rejects_encoded_path_controls_before_network(self):
+        invalid_paths = ["bad%00path", "bad%0Apath", "bad%7Fpath", "bad%20path"]
+
+        def forbidden_opener(*args, **kwargs):
+            self.fail("network must not be called for an encoded control or whitespace path")
+
+        for path in invalid_paths:
+            url = URL + path
+            with self.subTest(path=path), self.assertRaisesRegex(
+                CompareError, "encoded whitespace/control"
+            ):
+                fetch_published_page(OWNER, REPO, url, opener=forbidden_opener)
+
+    def test_rejects_encoded_path_separator_before_network(self):
+        invalid_paths = ["part%2Fchild", "part%2fchild"]
+        def forbidden_opener(*args, **kwargs):
+            self.fail("network must not be called for an encoded path separator")
+        for path in invalid_paths:
+            with self.subTest(path=path), self.assertRaisesRegex(CompareError, "encoded path separator"):
+                fetch_published_page(OWNER, REPO, URL + path, opener=forbidden_opener)
+
     def test_rejects_redirect_outside_owner_or_repository(self):
-        handler = _SafePagesRedirectHandler(OWNER, REPO)
+        handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
         request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
         with self.assertRaisesRegex(CompareError, "owner's github.io host"):
             handler.redirect_request(request, None, 302, "Found", {}, "https://attacker.example/file")
         with self.assertRaisesRegex(CompareError, "inside this repository"):
             handler.redirect_request(request, None, 302, "Found", {},
                                      f"https://{OWNER}.github.io/other-repo/file")
+
+    def test_rejects_redirect_to_sibling_path_inside_repository(self):
+        handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
+        request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
+        sibling_url = URL.replace("EcoGenesisAI/", "UnrelatedPage/")
+        with self.assertRaisesRegex(CompareError, "changed the requested path"):
+            handler.redirect_request(request, None, 302, "Found", {}, sibling_url)
+
+    def test_rejects_redirect_that_decodes_an_encoded_path_separator(self):
+        encoded_url = URL + "part%2Fchild"
+        handler = _SafePagesRedirectHandler(OWNER, REPO, URL)
+        request = __import__("urllib.request", fromlist=["Request"]).Request(URL)
+        with self.assertRaisesRegex(CompareError, "encoded path separator"):
+            handler.redirect_request(request, None, 302, "Found", {}, encoded_url)
 
     def test_response_must_be_successful_html_without_compression(self):
         cases = [
@@ -116,6 +151,31 @@ class PublishedPageComparatorTests(unittest.TestCase):
         with self.assertRaisesRegex(CompareError, "inside this repository"):
             fetch_published_page(OWNER, REPO, URL,
                                  opener=lambda request, timeout: response)
+
+    def test_same_repo_sibling_redirect_cannot_fake_an_exact_match(self):
+        body = b"<html>candidate</html>"
+        sibling_url = URL.replace("EcoGenesisAI/", "UnrelatedPage/")
+        response = FakeResponse(body, final_url=sibling_url)
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "candidate.html"
+            local.write_bytes(body)
+            with self.assertRaisesRegex(CompareError, "changed the requested path"):
+                compare_published_page(
+                    str(local), OWNER, REPO, URL,
+                    opener=lambda request, timeout: response,
+                )
+
+    def test_encoded_separator_redirect_cannot_fake_an_exact_match(self):
+        body = b"<html>candidate</html>"
+        response = FakeResponse(body, final_url=URL + "part%2Fchild")
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "candidate.html"
+            local.write_bytes(body)
+            with self.assertRaisesRegex(CompareError, "encoded path separator"):
+                compare_published_page(
+                    str(local), OWNER, REPO, URL,
+                    opener=lambda request, timeout: response,
+                )
 
     def test_rejects_truncated_declared_body_even_when_prefix_matches_local(self):
         body = b"candidate prefix"
