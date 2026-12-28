@@ -51,3 +51,16 @@ The candidate now has a direct rejection fixture for `@bad\n~@C\t@~@\n+\n!!!!!!!
 
 At candidate code snapshot `79b6148`, the parity suite now maps all 94 printable Sanger bytes (ASCII 33-126) to Phred+33 Q0-93 in both parser implementations and rejects adjacent byte values 32 and 127. The candidate passed embedded 17/17 and parity 7/7; the `main` negative control failed 10/17 and 5/7 respectively. The import path stores raw qualities but does not consume the parsed `qscores` downstream; this validates parser behavior, not a quality-based biological analysis.
 
+
+
+## Follow-up 2026-12-28 T1 — exact-head regression and science review
+
+The prior PR body named `eedfc5…` as current. At the start of this follow-up PR #5 was at `777078de6321665a0fbb8aeccb77cf8b2d30f8d3`; a test-only commit moved it to `e87a0c4d6d2d38f829b17ac3bf1e0d384e81764b`, now confirmed by both the PR endpoint and a cache-busted branch read. The parser implementation was not changed in this follow-up.
+
+- At pre-update head `777078…`, both Node suites passed 24/24; `node --check` passed for both `.cjs` files. At exact post-update head `e87a0c4…`, the two suites passed 25/25 with Node v20.19.2 (`node --test`, 896 ms); `node --check` again passed for both.
+- Added a deterministic exhaustive regression: all 128 ASCII values as one-character sequence inputs; all 32 upper/lower declared IUPAC symbols crossed with quality codes 0–127 (4,096 cases per parser); and six Unicode lookalikes. Only ASCII qualities 33–126 are accepted and mapped to `code - 33`.
+- Mutation checks used disposable `/dev/shm` copies only: accepting DEL (127) caused 3/25 test failures; wrong embedded +64 mapping, 13/25; wrong modular mapping, 5/25; deleting valid `B`, 4/25; accepting `X`, 2/25. No mutants were pushed.
+- Re-measured deterministic corpus: 5,000 generated valid files, 12,537 records (1/2/3/4-record files: 1,218/1,257/1,295/1,230), 2,493 LF and 2,507 CRLF. Bounded arbitrary-text parity test: 5,000 inputs, 281 accepted by both; this is parity coverage, not a format-validity oracle.
+- Science scope cross-checked against Cock et al. (2010), DOI [10.1093/nar/gkp1137](https://doi.org/10.1093/nar/gkp1137), and [NCBI SRA submission formats](https://www.ncbi.nlm.nih.gov/sra/docs/submitformats/). Encoding needs provenance; this parser explicitly assumes Sanger/Phred+33 and does not infer historical offsets. Independent review found no new reproducible defect within the declared profile.
+
+**Limits:** no `tsc`/Vitest, no browser test of the candidate, and GitHub returned zero check-runs. No product listing, merge, deployment, `main` change, or license-file change. PR #5 remains draft pending maintainer review.
