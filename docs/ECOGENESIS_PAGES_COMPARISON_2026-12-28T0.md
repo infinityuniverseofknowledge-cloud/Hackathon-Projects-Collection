@@ -41,3 +41,10 @@ The manual UI interaction in the cloud browser was stateful and not used as acce
 `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` is absent from `main`, the EcoGenesis PR #15 branch, and `evolution/global-20261207`; no duplicate was created. `INFINITY_GITHUB_EVOLUTION_STATE.md` is absent from `main` and the EcoGenesis branch. It is present on `evolution/global-20261207` (blob `97da2cc564b96ab5a99da6a4474c755d5ff0a456`) and on the separate Chart.js PR #22 branch (blob `800ec095aafe6c9f94812741a7a124181247ac1c`); those unrelated branches were not modified.
 
 PRs #10 and #15 remain drafts awaiting review; Pages still serves `main`. No merge, deployment, product publication, or change to another PR was performed.
+
+
+## Cache and regression sensitivity addendum — 2026-12-28
+
+A second live GET with a unique query and request `Cache-Control: no-cache` still returned the same 133,505-byte Git blob `bc0ea13d10312519ab0df8a8207edc3297c529a3`. The response reported `X-Cache: HIT`, `Age: 31`, `Cache-Control: max-age=600`, `Last-Modified: Sun, 13 Dec 2026 11:52:10 GMT`; the query variant was also a HIT. Therefore this cycle establishes the bytes clients currently receive, not the uncached Pages origin state. No purge or deployment was attempted.
+
+Mutation sensitivity: the 18 path-comparison tests pass with the guard present; removing only the encoded-slash guard in an in-memory mutant causes 4/18 tests to fail. The mutant was not written to the repository.
