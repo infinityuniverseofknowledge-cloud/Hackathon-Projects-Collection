@@ -206,3 +206,38 @@ test('both parsers map all printable Sanger quality bytes and reject adjacent bo
   }
 });
 
+
+test('exhaustively checks the declared ASCII IUPAC and Phred+33 boundaries', () => {
+  const allowed = 'ACGTURYSWKMBDHVNacgturyswkmbdhvn';
+  for (let code = 0; code <= 127; code += 1) {
+    const symbol = String.fromCharCode(code);
+    const input = `@r\n${symbol}\n+\n!`;
+    if (allowed.includes(symbol)) {
+      const expected = [{ id: 'r', sequence: symbol.toUpperCase(), qualities: '!', qscores: [0] }];
+      assert.deepEqual(embeddedParser(input), expected, `embedded IUPAC ASCII ${code}`);
+      assert.deepEqual(modularParser(input), expected, `modular IUPAC ASCII ${code}`);
+    } else {
+      assert.throws(() => embeddedParser(input), undefined, `embedded rejects sequence ASCII ${code}`);
+      assert.throws(() => modularParser(input), undefined, `modular rejects sequence ASCII ${code}`);
+    }
+  }
+  for (const symbol of allowed) {
+    for (let code = 0; code <= 127; code += 1) {
+      const quality = String.fromCharCode(code);
+      const input = `@r\n${symbol}\n+\n${quality}`;
+      if (code >= 33 && code <= 126) {
+        const expected = [{ id: 'r', sequence: symbol.toUpperCase(), qualities: quality, qscores: [code - 33] }];
+        assert.deepEqual(embeddedParser(input), expected, `embedded quality ASCII ${code} for ${symbol}`);
+        assert.deepEqual(modularParser(input), expected, `modular quality ASCII ${code} for ${symbol}`);
+      } else {
+        assert.throws(() => embeddedParser(input), undefined, `embedded rejects quality ASCII ${code} for ${symbol}`);
+        assert.throws(() => modularParser(input), undefined, `modular rejects quality ASCII ${code} for ${symbol}`);
+      }
+    }
+  }
+  for (const symbol of ['K', 'ſ', 'ı', 'İ', 'µ', 'Ω']) {
+    const input = `@r\n${symbol}\n+\n!`;
+    assert.throws(() => embeddedParser(input), undefined, `embedded rejects Unicode lookalike ${symbol}`);
+    assert.throws(() => modularParser(input), undefined, `modular rejects Unicode lookalike ${symbol}`);
+  }
+});
