@@ -48,3 +48,8 @@ PRs #10 and #15 remain drafts awaiting review; Pages still serves `main`. No mer
 A second live GET with a unique query and request `Cache-Control: no-cache` still returned the same 133,505-byte Git blob `bc0ea13d10312519ab0df8a8207edc3297c529a3`. The response reported `X-Cache: HIT`, `Age: 31`, `Cache-Control: max-age=600`, `Last-Modified: Sun, 13 Dec 2026 11:52:10 GMT`; the query variant was also a HIT. Therefore this cycle establishes the bytes clients currently receive, not the uncached Pages origin state. No purge or deployment was attempted.
 
 Mutation sensitivity: the 18 path-comparison tests pass with the guard present; removing only the encoded-slash guard in an in-memory mutant causes 4/18 tests to fail. The mutant was not written to the repository.
+
+
+## CLI end-to-end check — 2026-12-28
+
+Executed the comparator script from code commit `de2de4c8a3e2ca2a86959dcf644322ce965d9ae7` with in-memory local artifacts and the public Pages URL. `main/index.html` returned exit 0 and `MATCH` at blob `bc0ea13d10312519ab0df8a8207edc3297c529a3`. The PR #10 candidate returned exit 1 and `MISMATCH`: local blob `0ecd19a5a59f0cd3d815e3d2601371cf531ca04b`, published blob `bc0ea13d10312519ab0df8a8207edc3297c529a3`. No repository files were written by this CLI check.
