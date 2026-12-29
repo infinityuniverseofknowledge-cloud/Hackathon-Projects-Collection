@@ -42,12 +42,18 @@ Depois abra no Chrome: http://localhost:8000
       index.html                ← APP PRINCIPAL
       README.md
       logic.py                  ← espelho Python para testes
-      compare_remote_file.py    ← utilitário de comparação remota read-only
+      compare_remote_file.py    ← comparação read-only com GitHub Contents API
+      compare_published_page.py ← comparação read-only com GitHub Pages
+      compare_release_state.py  ← preflight local/ref/Pages, sem deployment
       data/
         emission_factors.json
       tests/
         test_logic.py
         test_compare_remote_file.py
+        test_compare_published_page.py
+        test_compare_release_state.py
+      docs/
+        PAGES_PREFLIGHT_2026-12-29T0.md
 
 ## Testes (desenvolvimento, sem pacotes Python)
 
@@ -70,6 +76,21 @@ Para comparar uma cópia local com o arquivo na branch/commit indicado do GitHub
       --path SoftwareSuites/EcoGenesisAI/index.html
 
 `MATCH` retorna código 0; `MISMATCH`, 1; falha de API/validação, 2. O utilitário usa a API pública de conteúdo do GitHub sem credenciais e compara bytes e Git blob SHA; não altera o repositório. Ele não confirma que uma hospedagem implantou ou serve esse arquivo. A ferramenta é separada do HTML: o app continua sem chamadas de rede.
+
+## Preflight de conteúdo publicado (desenvolvimento, read-only)
+
+Para comparar uma cópia local com um commit candidato, um commit-base e o corpo atual do GitHub Pages em uma execução:
+
+    python3 SoftwareSuites/EcoGenesisAI/compare_release_state.py \
+      --local SoftwareSuites/EcoGenesisAI/index.html \
+      --owner infinityuniverseofknowledge-cloud \
+      --repo Hackathon-Projects-Collection \
+      --path SoftwareSuites/EcoGenesisAI/index.html \
+      --target-ref candidate-commit-sha \
+      --baseline-ref baseline-commit-sha \
+      --pages-url https://infinityuniverseofknowledge-cloud.github.io/Hackathon-Projects-Collection/SoftwareSuites/EcoGenesisAI/
+
+Prefira refs imutáveis (commit SHAs) ao registrar evidência. Código de saída 0 significa que os bytes locais, do alvo e do corpo lido de Pages coincidem; 1 significa divergência verificada; 2 significa falha de leitura, API ou validação. A saída declara se Pages coincide com o alvo, com a base ou com nenhum dos dois. As três leituras são sequenciais, não uma transação atômica; repita se houver deployment concorrente. O verificador prova igualdade de conteúdo, não qual ref/commit causou o deployment. O CLI usa os comparadores GET padrão e não faz deploy, merge nem grava no repositório; funções de callback injetadas por quem importa o módulo podem ter efeitos próprios e ficam fora dessa garantia. O preflight não é importado pelo app.
 
 ## Metodologia
 
