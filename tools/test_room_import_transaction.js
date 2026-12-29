@@ -57,7 +57,7 @@ function makeRoomContext() {
     clearCalls: 0, buildCalls: 0, updateCalls: 0, buildObjectCalls: 0, disposed: 0, toasts: [], fileReaders: [],
     sceneAddCalls: 0, sceneRemoveCalls: 0, objectAdds: 0, failFileReadCall: false, failFileReaderConstructor: false,
     failBuild: false, failSceneAddAfterAttach: false, failSceneRemoveAfterDetach: false,
-    failObjectAddAfterAttachAt: null, failObjectRemoveBeforeDetachAt: null, failObjectRemoveAfterDetachAt: null, objectRemoves: 0, failDisposeOld: false
+    failObjectAddAfterAttachAt: null, failObjectRemoveBeforeDetachAt: null, failObjectRemoveAfterDetachAt: null, objectRemoves: 0, failDisposeOld: false, failDisposeAt: null
   };
   function makeGroup() {
     return {
@@ -185,10 +185,11 @@ function makeRoomContext() {
     objectsGroup,
     disposeNode(object) {
       state.disposed += 1;
+      if (state.failDisposeAt === state.disposed) throw new Error('simulated staged disposal error');
       if (state.failDisposeOld && object && object.old) throw new Error('simulated old object disposal error');
     }
   };
-  installFunctions(context, roomSource, ['buildRoomTransaction', 'validateRoomData', 'applyRoomData', 'importRoomFile', 'escapeHTMLAttribute']);
+  installFunctions(context, roomSource, ['buildRoomTransaction', 'validateRoomData', 'queueRoomImportCleanup', 'rollbackStagedRoomObjects', 'applyRoomData', 'importRoomFile', 'escapeHTMLAttribute']);
   return { context, APP, state, objectsGroup };
 }
 
@@ -555,6 +556,162 @@ test('falha após desanexar objeto antigo não aborta nova importação', () => 
   context.applyRoomData(validRoom({ objects: [] }));
   assert.equal(APP.pendingRoomImportCleanup.length, 0);
   assert.equal(objectsGroup.children.length, 0);
+});
+
+
+test('falhas de attach e detach em toda posição preservam e retomam rollback', () => {
+ const template = validRoom().objects[0];
+ const objectCount = 8;
+ const entries = Array.from({ length: objectCount }, (_, index) => {
+  const entry = JSON.parse(JSON.stringify(template));
+  entry.def.name = 'staged-' + index;
+  return entry;
+ });
+ for (let attachFailure = 1; attachFailure <= objectCount; attachFailure += 1) {
+  for (let removeFailure = 1; removeFailure <= objectCount; removeFailure += 1) {
+   const { context, APP, state, objectsGroup } = makeRoomContext();
+   const oldObjects = APP.objects;
+   state.failObjectAddAfterAttachAt = attachFailure;
+   state.failObjectRemoveBeforeDetachAt = removeFailure;
+   assert.throws(() => context.applyRoomData(validRoom({ objects: entries })), /simulated object group add error/);
+   const expectedQueued = removeFailure <= attachFailure ? 1 : 0;
+   const queued = Array.isArray(APP.pendingRoomImportCleanup) ? APP.pendingRoomImportCleanup : [];
+   const stagedChildren = objectsGroup.children.filter(object => object !== oldObjects[0]);
+   assert.equal(queued.length, expectedQueued, 'pending count at attach=' + attachFailure + ', detach=' + removeFailure);
+   assert.equal(stagedChildren.length, expectedQueued, 'attached staged count at attach=' + attachFailure + ', detach=' + removeFailure);
+   if (expectedQueued) assert.equal(queued[0], stagedChildren[0]);
+   assert.equal(state.disposed, objectCount - expectedQueued);
+   assert.equal(APP.objects, oldObjects);
+   assert.equal(APP.roomW, 12);
+   state.failObjectAddAfterAttachAt = null;
+   state.failObjectRemoveBeforeDetachAt = null;
+   context.applyRoomData(validRoom({ objects: [] }));
+   assert.equal(APP.pendingRoomImportCleanup.length, 0);
+   assert.equal(objectsGroup.children.length, 0);
+   assert.equal(APP.objects.length, 0);
+  }
+ }
+});
+
+test('falha ao descartar objeto staging fica pendente e é tentada novamente', () => {
+ const { context, APP, state, objectsGroup } = makeRoomContext();
+ state.failBuild = true;
+ state.failDisposeAt = 2;
+ assert.throws(() => context.applyRoomData(validRoom()), /simulated room builder error/);
+ assert.equal(APP.roomW, 12);
+ assert.equal(APP.pendingRoomImportCleanup.length, 1);
+ const pending = APP.pendingRoomImportCleanup[0];
+ assert.equal(pending.parent, null, 'failed staging object is detached before deferred disposal');
+ assert.equal(objectsGroup.children.includes(pending), false);
+ assert.equal(state.disposed, 2);
+ state.failBuild = false;
+ state.failDisposeAt = null;
+ context.applyRoomData(validRoom({ objects: [] }));
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.equal(objectsGroup.children.length, 0);
+});
+
+
+test('arquivo informa quando rollback deixou limpeza pendente e o retry a resolve', () => {
+ const { context, APP, state } = makeRoomContext();
+ state.failObjectAddAfterAttachAt = 1;
+ state.failObjectRemoveBeforeDetachAt = 1;
+ const failedInput = { files: [{ name: 'partial-rollback.json', size: 100 }], value: 'partial-rollback.json' };
+ context.importRoomFile({ target: failedInput });
+ state.fileReaders.at(-1).result = JSON.stringify(validRoom());
+ state.fileReaders.at(-1).onload();
+ assert.equal(APP.roomW, 12);
+ assert.equal(APP.pendingRoomImportCleanup.length, 1);
+ assert.equal(state.toasts.at(-1), 'Erro ao importar JSON; limpeza pendente será repetida após uma importação bem-sucedida.');
+ assert.equal(failedInput.value, '');
+ const successInput = { files: [{ name: 'retry.json', size: 100 }], value: 'retry.json' };
+ context.importRoomFile({ target: successInput });
+ state.fileReaders.at(-1).result = JSON.stringify(validRoom({ objects: [] }));
+ state.fileReaders.at(-1).onload();
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.equal(state.toasts.at(-1), 'Importado');
+});
+
+
+test('falhas de descarte em cada uma das seis posições entram na fila e são retomadas', () => {
+ for (let failedIndex = 1; failedIndex <= 6; failedIndex++) {
+  const { context, APP, state, objectsGroup } = makeRoomContext();
+  const template = validRoom().objects[0];
+  const objects = Array.from({ length: 6 }, (_, index) => ({
+   def: { ...template.def, name: `Cadeira ${index + 1}` },
+   pos: [index / 10, 0, 2], rotY: template.rotY, scale: template.scale
+  }));
+  state.failBuild = true;
+  state.failDisposeAt = failedIndex + 1; // a sala encenada é descartada antes do staging
+  assert.throws(() => context.applyRoomData(validRoom({ objects })), /simulated room builder error/);
+  assert.equal(APP.pendingRoomImportCleanup.length, 1);
+  assert.equal(APP.pendingRoomImportCleanup[0].parent, null);
+  assert.equal(APP.roomW, 12);
+  state.failBuild = false;
+  state.failDisposeAt = null;
+  context.applyRoomData(validRoom({ objects: [] }));
+  assert.equal(APP.pendingRoomImportCleanup.length, 0);
+  assert.equal(objectsGroup.children.length, 0);
+ }
+});
+
+test('rollback falho repetido acumula dois objetos e a próxima importação limpa ambos', () => {
+ const { context, APP, state, objectsGroup } = makeRoomContext();
+ state.failObjectAddAfterAttachAt = 1;
+ state.failObjectRemoveBeforeDetachAt = 1;
+ assert.throws(() => context.applyRoomData(validRoom()), /simulated object group add error/);
+ const first = APP.pendingRoomImportCleanup[0];
+ assert.equal(APP.pendingRoomImportCleanup.length, 1);
+ state.failObjectAddAfterAttachAt = state.objectAdds + 1;
+ state.failObjectRemoveBeforeDetachAt = state.objectRemoves + 1;
+ assert.throws(() => context.applyRoomData(validRoom()), /simulated object group add error/);
+ assert.equal(APP.pendingRoomImportCleanup.length, 2);
+ assert.notEqual(APP.pendingRoomImportCleanup[0], APP.pendingRoomImportCleanup[1]);
+ assert.equal(first.parent, objectsGroup);
+ state.failObjectAddAfterAttachAt = null;
+ state.failObjectRemoveBeforeDetachAt = null;
+ context.applyRoomData(validRoom({ objects: [] }));
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.equal(objectsGroup.children.length, 0);
+});
+
+
+test('erro após desanexar staging mantém descarte adiado até o retry', () => {
+ const { context, APP, state } = makeRoomContext();
+ state.failObjectAddAfterAttachAt = 1;
+ state.failObjectRemoveAfterDetachAt = 1;
+ assert.throws(() => context.applyRoomData(validRoom()), /simulated object group add error/);
+ assert.equal(APP.pendingRoomImportCleanup.length, 1);
+ assert.equal(APP.pendingRoomImportCleanup[0].parent, null);
+ assert.equal(state.disposed, 0);
+ state.failObjectAddAfterAttachAt = null;
+ state.failObjectRemoveAfterDetachAt = null;
+ context.applyRoomData(validRoom({ objects: [] }));
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.equal(state.disposed, 3);
+});
+
+
+test('retry cleanup detaches queued object from its current parent', () => {
+ const { context, APP, state, objectsGroup } = makeRoomContext();
+ state.failObjectAddAfterAttachAt = 1;
+ state.failObjectRemoveBeforeDetachAt = 1;
+ assert.throws(() => context.applyRoomData(validRoom()), /simulated object group add error/);
+ const orphan = APP.pendingRoomImportCleanup[0];
+ const otherGroup = {
+  children: [],
+  remove(object) { const index = this.children.indexOf(object); if (index !== -1) this.children.splice(index, 1); if (object.parent === this) object.parent = null; }
+ };
+ objectsGroup.remove(orphan);
+ otherGroup.children.push(orphan);
+ orphan.parent = otherGroup;
+ state.failObjectAddAfterAttachAt = null;
+ state.failObjectRemoveBeforeDetachAt = null;
+ context.applyRoomData(validRoom({ objects: [] }));
+ assert.equal(orphan.parent, null);
+ assert.equal(otherGroup.children.length, 0);
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.equal(objectsGroup.children.length, 0);
 });
 
 console.log('Passed ' + passed + ' 3D transaction groups.');
