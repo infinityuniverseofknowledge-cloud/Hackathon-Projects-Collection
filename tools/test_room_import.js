@@ -98,7 +98,7 @@ function makeRoomContext() {
     objectsGroup: { add() {} },
     disposeNode() { state.disposed += 1; }
   };
-  installFunctions(context, roomSource, ['validateRoomData', 'applyRoomData', 'importRoomFile', 'escapeHTMLAttribute']);
+  installFunctions(context, roomSource, ['validateRoomData', 'queueRoomImportCleanup', 'rollbackStagedRoomObjects', 'applyRoomData', 'importRoomFile', 'escapeHTMLAttribute']);
   return { context, APP, state };
 }
 
