@@ -2739,12 +2739,14 @@ function importRoomFile(event){
   }
   reader.onload=function(){
     if(!isCurrent())return;
+    var pendingCleanupBefore=Array.isArray(APP.pendingRoomImportCleanup)?APP.pendingRoomImportCleanup.length:0;
     try{
       if(typeof reader.result!=='string'||reader.result.length>maxBytes)throw new Error('Import file too large');
       applyRoomData(JSON.parse(reader.result));
       showToast('Importado');
     }catch(error){
-      showToast('Erro ao importar JSON');
+      var pendingCleanupAfter=Array.isArray(APP.pendingRoomImportCleanup)?APP.pendingRoomImportCleanup.length:0;
+      showToast(pendingCleanupAfter>pendingCleanupBefore?'Erro ao importar JSON; limpeza pendente será repetida após uma importação bem-sucedida.':'Erro ao importar JSON');
     }
     resetInput();
   };
@@ -2851,6 +2853,24 @@ function validateRoomData(data){
   return room;
 }
 
+function queueRoomImportCleanup(obj){
+  if(!obj)return;
+  if(!Array.isArray(APP.pendingRoomImportCleanup))APP.pendingRoomImportCleanup=[];
+  if(APP.pendingRoomImportCleanup.indexOf(obj)===-1)APP.pendingRoomImportCleanup.push(obj);
+}
+
+function rollbackStagedRoomObjects(staged){
+  staged.forEach(function(obj){
+    try{
+      if(obj&&obj.parent&&typeof obj.parent.remove==='function')obj.parent.remove(obj);
+      if(obj&&obj.parent)throw new Error('Staged object remains attached');
+      disposeNode(obj);
+    }catch(ignore){
+      queueRoomImportCleanup(obj);
+    }
+  });
+}
+
 function applyRoomData(rawData){
   var data=validateRoomData(rawData);
   var staged=[];
@@ -2863,17 +2883,14 @@ function applyRoomData(rawData){
       obj.scale.set(item.scale,item.scale,item.scale);
     });
   }catch(error){
-    staged.forEach(function(obj){try{disposeNode(obj);}catch(ignore){}});
+    rollbackStagedRoomObjects(staged);
     throw error;
   }
 
   try{
     staged.forEach(function(obj){objectsGroup.add(obj);});
   }catch(error){
-    staged.forEach(function(obj){
-      try{objectsGroup.remove(obj);}catch(ignore){}
-      try{disposeNode(obj);}catch(ignore){}
-    });
+    rollbackStagedRoomObjects(staged);
     throw error;
   }
 
@@ -2897,10 +2914,7 @@ function applyRoomData(rawData){
       APP.player.pos.set(previousPlayer.x,previousPlayer.y,previousPlayer.z);
       APP.player.yaw=previousPlayer.yaw;APP.player.pitch=previousPlayer.pitch;
     }
-    staged.forEach(function(obj){
-      try{objectsGroup.remove(obj);}catch(ignore){}
-      try{disposeNode(obj);}catch(ignore){}
-    });
+    rollbackStagedRoomObjects(staged);
     throw error;
   }
   var previousObjects=APP.objects.slice();
@@ -2910,7 +2924,7 @@ function applyRoomData(rawData){
   APP.pendingRoomImportCleanup=[];
   pendingCleanup.concat(previousObjects).forEach(function(obj){
     try{
-      if(obj&&obj.parent===objectsGroup)objectsGroup.remove(obj);
+      if(obj&&obj.parent&&typeof obj.parent.remove==='function')obj.parent.remove(obj);
       if(obj&&obj.parent)throw new Error('Old imported object still has a parent');
       disposeNode(obj);
     }catch(ignore){
