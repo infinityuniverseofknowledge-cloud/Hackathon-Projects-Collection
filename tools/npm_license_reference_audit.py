@@ -155,7 +155,16 @@ def _read_tracked_manifest(root: Path, relative_path: str) -> str:
         raise OSError('manifest is not a regular file')
     if resolved.stat().st_size > MAX_MANIFEST_BYTES:
         raise OversizedManifestError('manifest exceeds size limit')
-    return resolved.read_text(encoding='utf-8')
+    # The file can change after stat(); cap the actual read as well so a
+    # concurrent worktree change cannot turn this check into an unbounded read.
+    try:
+        with resolved.open('rb') as source:
+            data = source.read(MAX_MANIFEST_BYTES + 1)
+    except OSError as error:
+        raise OSError('manifest could not be read') from error
+    if len(data) > MAX_MANIFEST_BYTES:
+        raise OversizedManifestError('manifest exceeds size limit')
+    return data.decode('utf-8')
 def audit_repository(root: Path):
     root = Path(root).resolve()
     raw_paths = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z'])

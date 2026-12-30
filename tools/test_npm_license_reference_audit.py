@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -113,7 +114,7 @@ class NpmLicenseReferenceAuditTests(unittest.TestCase):
              mock.patch.object(Path, 'resolve', new=lambda self, strict=False: self), \
              mock.patch.object(Path, 'is_file', new=lambda self: True), \
              mock.patch.object(Path, 'stat', new=lambda self: SimpleNamespace(st_size=len(content))), \
-             mock.patch.object(Path, 'read_text', new=lambda self, encoding=None: content):
+             mock.patch.object(Path, 'open', return_value=io.BytesIO(content.encode('utf-8'))):
             self.assertEqual(_read_tracked_manifest(root, 'apps/demo/package.json'), content)
     def test_reader_rejects_symlink_component(self):
         root = Path('/virtual/repo')
@@ -132,10 +133,43 @@ class NpmLicenseReferenceAuditTests(unittest.TestCase):
              mock.patch.object(Path, 'resolve', new=lambda self, strict=False: self), \
              mock.patch.object(Path, 'is_file', new=lambda self: True), \
              mock.patch.object(Path, 'stat', new=lambda self: SimpleNamespace(st_size=MAX_MANIFEST_BYTES + 1)), \
-             mock.patch.object(Path, 'read_text') as read_text:
+             mock.patch.object(Path, 'open') as open_file:
             with self.assertRaises(OversizedManifestError):
                 _read_tracked_manifest(root, 'apps/demo/package.json')
-            read_text.assert_not_called()
+            open_file.assert_not_called()
+    def test_reader_caps_actual_read_if_file_grows_after_stat(self):
+        root = Path('/virtual/repo')
+        source = mock.MagicMock()
+        source.__enter__.return_value = source
+        payload = b'x' * (MAX_MANIFEST_BYTES + 1024)
+        source.read.side_effect = lambda limit: payload[:limit]
+        source.__exit__.return_value = False
+        with mock.patch.object(Path, 'is_symlink', new=lambda self: False), \
+             mock.patch.object(Path, 'resolve', new=lambda self, strict=False: self), \
+             mock.patch.object(Path, 'is_file', new=lambda self: True), \
+             mock.patch.object(Path, 'stat', new=lambda self: SimpleNamespace(st_size=0)), \
+             mock.patch.object(Path, 'open', return_value=source) as open_file:
+            with self.assertRaises(OversizedManifestError):
+                _read_tracked_manifest(root, 'apps/demo/package.json')
+        open_file.assert_called_once_with('rb')
+        source.read.assert_called_once_with(MAX_MANIFEST_BYTES + 1)
+    def test_reader_rejects_real_file_growth_after_stat(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / 'apps/demo/package.json'
+            manifest.parent.mkdir(parents=True)
+            manifest.write_bytes(b'{"license":"MIT"}')
+            original_open = Path.open
+            def grow_on_open(self, mode='r', *args, **kwargs):
+                handle = original_open(self, mode, *args, **kwargs)
+                if self == manifest and mode == 'rb':
+                    with original_open(self, 'ab') as append_handle:
+                        append_handle.write(b' ' * (MAX_MANIFEST_BYTES + 1))
+                return handle
+            with mock.patch.object(Path, 'open', new=grow_on_open):
+                with self.assertRaises(OversizedManifestError):
+                    _read_tracked_manifest(root, 'apps/demo/package.json')
+            self.assertGreater(manifest.stat().st_size, MAX_MANIFEST_BYTES)
     def test_audit_reads_only_git_index_manifest_paths(self):
         root = Path('/virtual/repo')
         raw = b'apps/demo/package.json\x00apps/demo/LICENSE\x00'
