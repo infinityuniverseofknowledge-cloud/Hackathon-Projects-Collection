@@ -106,21 +106,29 @@ class CompareReleaseStateTests(unittest.TestCase):
     def test_cli_emits_machine_readable_json_and_mismatch_exit(self):
         args=["--local",str(self.local),"--owner","owner","--repo","repo","--path","x",
               "--target-ref","candidate","--pages-url","https://owner.github.io/repo/x"]
+        def pages_with_metadata(owner, repo, url, opener, *, response_metadata):
+            response_metadata.update({"age": "105", "x_cache": "HIT"})
+            return self.pages(owner, repo, url, opener)
         with mock.patch.object(preflight, "fetch_remote_file", side_effect=self.api), \
-             mock.patch.object(preflight, "fetch_published_page", side_effect=self.pages), \
+             mock.patch.object(preflight, "fetch_published_page", side_effect=pages_with_metadata), \
              mock.patch("sys.stdout") as out:
             status=preflight.main(args)
         self.assertEqual(status, 1)
         rendered="".join(call.args[0] for call in out.write.call_args_list)
         payload=json.loads(rendered)
         self.assertEqual(payload["status"], "PAGE_BYTES_MATCH_BASELINE_ONLY")
+        self.assertEqual(payload["published"]["cache_headers"], {"age": "105", "x_cache": "HIT"})
+        self.assertIn("cache headers are diagnostic only", payload["verification_scope"])
 
     def test_cli_returns_zero_on_full_match(self):
         self.page=self.candidate
         args=["--local",str(self.local),"--owner","owner","--repo","repo","--path","x",
               "--target-ref","candidate","--pages-url","https://owner.github.io/repo/x"]
+        def pages_with_metadata(owner, repo, url, opener, *, response_metadata):
+            response_metadata.update({"x_cache": "MISS"})
+            return self.pages(owner, repo, url, opener)
         with mock.patch.object(preflight, "fetch_remote_file", side_effect=self.api), \
-             mock.patch.object(preflight, "fetch_published_page", side_effect=self.pages):
+             mock.patch.object(preflight, "fetch_published_page", side_effect=pages_with_metadata):
             self.assertEqual(preflight.main(args), 0)
 
     def test_equal_target_and_baseline_is_reported_as_content_ambiguous(self):
