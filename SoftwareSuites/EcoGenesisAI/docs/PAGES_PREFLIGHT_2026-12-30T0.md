@@ -28,9 +28,9 @@ O pedido já usou `Cache-Control: no-cache, max-age=0` e `Pragma: no-cache`; a r
 
 ## Configuração de publicação ainda não confirmada
 
-A PR #10 segue aberta em draft, sem merge, com base em `main` e alvo no commit candidato citado acima; a consulta de checks retornou zero check runs. `git ls-remote` não encontrou `gh-pages`; a API pública anônima para `GET /repos/{owner}/{repo}/pages` respondeu 404. Isso não identifica a configuração de origem de Pages. Não concluo se há cache obsoleto, source configurado em main/outro diretório ou outro fluxo; nenhuma configuração foi alterada.
+A PR #10 segue aberta em draft, sem merge, com base em `main` e alvo no commit candidato citado acima; a consulta de checks retornou zero check runs. `git ls-remote` não encontrou `gh-pages`; a API pública anônima para `GET /repos/{owner}/{repo}/pages` respondeu 404. Isso não identifica a configuração de origem de Pages. Não concluo se há cache obsoleto, source configurado em main/outro diretório ou outro fluxo; nenhuma configuração foi alterada. A PR #25 foi aberta como draft, empilhada sobre a #23: https://github.com/infinityuniverseofknowledge-cloud/Hackathon-Projects-Collection/pull/25.
 
-Repetição final do CLI: 2026-12-30 03:11:25–03:11:27 UTC. O caso candidato manteve `PAGE_BYTES_MATCH_BASELINE_ONLY` / exit 1 e o controle positivo manteve `PAGE_BYTES_MATCH_TARGET` / exit 0; ambos serviram o blob de main, com `X-Cache: HIT`, `Age: 417`. A comparação reproduz o estado observado sem alegar que o HTML candidato foi publicado.
+Repetição do CLI às aproximadamente 03:11 UTC: candidato `PAGE_BYTES_MATCH_BASELINE_ONLY` / exit 1 e controle positivo `PAGE_BYTES_MATCH_TARGET` / exit 0, ambos com blob de main, `X-Cache: HIT`, `Age: 417`. Na validação posterior do head remoto imutável `8c31df6f461f70044a9fabfcc105b574f5c6abcb` (cerca de 03:16 UTC), o caso candidato retornou `Age: 0` e o controle `Age: 1`; ambos ainda tinham `X-Cache: HIT`, `Cache-Control: max-age=600`, o mesmo ETag e `Last-Modified` de 13/12. O conteúdo continuou igual a main e diferente do candidato. Valores Age são amostras por resposta, não uma garantia de bypass de cache nem prova de proveniência.
 
 ## Estado e limite operacional
 
