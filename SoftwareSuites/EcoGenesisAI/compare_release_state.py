@@ -83,7 +83,7 @@ def compare_release_state(
             "matches_baseline": page == baseline,
         },
         "target_matches_baseline": target == baseline,
-        "verification_scope": "byte-content-only; sequential non-atomic reads; no deployment-ref provenance",
+        "verification_scope": "byte-content-only; sequential non-atomic reads; no deployment-ref provenance; cache headers are diagnostic only",
         "status": (
             "PAGE_BYTES_MATCH_TARGET_AND_BASELINE" if target == baseline and page == target else
             "PAGE_BYTES_MATCH_TARGET" if page == target else
@@ -104,11 +104,19 @@ def main(argv=None) -> int:
     parser.add_argument("--baseline-ref", default="main", help="comparison baseline (default: main)")
     parser.add_argument("--pages-url", required=True, help="public HTTPS GitHub Pages URL")
     args = parser.parse_args(argv)
+    response_cache_headers = {}
+
+    def pages_fetcher(owner, repo, url, opener):
+        return fetch_published_page(
+            owner, repo, url, opener, response_metadata=response_cache_headers
+        )
+
     try:
         result = compare_release_state(
             args.local, args.owner, args.repo, args.path, args.target_ref,
-            args.pages_url, args.baseline_ref,
+            args.pages_url, args.baseline_ref, pages_fetcher=pages_fetcher,
         )
+        result["published"]["cache_headers"] = response_cache_headers
     except (ApiCompareError, PagesCompareError, PreflightError, OSError, TypeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
