@@ -60,3 +60,11 @@ No product in this branch is declared ready for sale. CSVGuard is an experimenta
 
 
 ## T3: [PR #17](https://github.com/infinityuniverseofknowledge-cloud/Hackathon-Projects-Collection/pull/17)
+
+## Follow-up 2026-12-30 T3: bounded npm manifest reads
+
+- Reconciled PR #17 at head `a251b46483d661cdb327bcd19a0db5c2a0573ad5`, an open draft based on PR #9's head `8bf47e18102de44b54d32bc35517e0ec130ca3fc`; PR #9 is an open draft on PR #8 at `f044307b97fc5bc5728fa35bc67c0fa0cefe6c5e`, with zero check runs observed. `main` remained at `1a197177245769e28eed223cc41da51cb53242f1`; no existing PR head or `main` ref was changed.
+- Closed a resource-bound gap in the offline npm license-reference scanner: a `stat()` check preceded an unbounded `read_text()`. The reader now reads at most 512 KiB + 1 byte from the opened file before rejecting oversized content, then decodes UTF-8 only within the bound. This mitigates file growth between the preflight stat and read; it is not a complete filesystem-race defense.
+- Added two regressions: a mock verifies `read()` is capped at 512 KiB + 1 after a stale zero-byte `stat()`, and a real temporary file is grown after open to verify oversized content is rejected. Targeted npm tests: 24/24 passed; full `python3 -m unittest discover -s tools -v`: 56/56 passed. The checkout scanner returned two `tracked_reference` rows for Helix Pro and Voltaic, each targeting a tracked `LICENSE`; `python3 tools/inventory.py` reported 560 tracked paths, 10 manifests, no common lockfiles, 7 license-named files, 1 notice, and no root license. Inventory detail and unresolved license-scope observations are in the T3 report. `py_compile` and `git diff --check` passed. Independent adversarial review notes the residual path-open race and possible FIFO block before reading; bounded reads do not close it.
+- Evidence and limitations: `docs/NPM_LICENSE_BOUNDED_READ_2026-12-30T3.md`. No dependency install, CI, browser test, SPDX/legal review, vulnerability scan, product publication, deployment, or financial change occurred. The separate `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` remains absent; this file is the available checkpoint.
+- Work is isolated in `evolution/npm-license-bounded-reader-20261230t3`, based on PR #17. PRs #17, #9, #8 and other PR refs, and `main` remain untouched pending review.
