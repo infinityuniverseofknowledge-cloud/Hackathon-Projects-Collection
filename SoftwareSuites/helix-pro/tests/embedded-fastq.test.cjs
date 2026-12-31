@@ -43,6 +43,7 @@ test('parses Phred+33 scores, including the printable range boundaries', () => {
   const records = parseFASTQ('@read1 description\nacgt\n+\n!~!~\n');
   assert.equal(records.length, 1);
   assert.equal(records[0].id, 'read1');
+  assert.equal(records[0].title, 'read1 description');
   assert.equal(records[0].sequence, 'ACGT');
   assert.equal(records[0].qualities, '!~!~');
   assert.deepEqual(records[0].qscores, [0, 93, 0, 93]);
@@ -65,6 +66,7 @@ test('parses wrapped sequence and quality lines with a matching repeated title',
 test('accepts the identifier alone when the optional description is omitted on the plus line', () => {
   const records = parseFASTQ('@read-17 description metadata\nAC\n+read-17\n!I\n');
   assert.equal(records[0].id, 'read-17');
+  assert.equal(records[0].title, 'read-17 description metadata');
   assert.equal(records[0].sequence, 'AC');
   assert.equal(records[0].qualities, '!I');
   assert.deepEqual(records[0].qscores, [0, 40]);
@@ -81,6 +83,14 @@ test('parses multiple records and does not treat @ or + in quality as delimiters
   assert.equal(records[0].qualities, '@+!');
   assert.deepEqual(records[0].qscores, [31, 10, 0]);
   assert.equal(records[1].sequence, 'TN');
+});
+
+test('preserves Illumina mate metadata in the full title without changing the read id', () => {
+  const title = 'INST:1:FC:1:1101:12:13 2:Y:18:ATCACG';
+  const records = parseFASTQ(`@${title}\nAC\n+${title}\n!!\n`);
+  assert.equal(records[0].id, 'INST:1:FC:1:1101:12:13');
+  assert.equal(records[0].title, title);
+  assert.equal(records[0].sequence, 'AC');
 });
 
 test('accepts CRLF input and one terminal newline', () => {
@@ -164,6 +174,7 @@ test('preserves sequence and quality alignment across a fixed-seed wrapped corpu
       lines.push(...wrap(qualities, 1 + (pick(37))));
       expected.push({
         id: title.split(/\s+/)[0],
+        title,
         sequence: sequence.toUpperCase(),
         qualities,
         qscores: Array.from(qualities, (character) => character.charCodeAt(0) - 33),

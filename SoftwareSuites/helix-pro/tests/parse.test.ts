@@ -24,6 +24,13 @@ describe('parseFASTQ', () => {
     expect(r[0].qscores).toEqual([40, 40, 40, 40]);
   });
 
+  it('preserves the complete Illumina title while keeping the first token as id', () => {
+    const title = 'INST:7:FLOWCELL:2:1101:1000:2000 2:N:0:ACGT+TGCA';
+    const r = parseFASTQ(`@${title}\nACGT\n+\nIIII\n`);
+    expect(r[0].id).toBe('INST:7:FLOWCELL:2:1101:1000:2000');
+    expect(r[0].title).toBe(title);
+  });
+
   it('parses wrapped sequence and quality lines with an exact repeated title', () => {
     const r = parseFASTQ('@read 1 details\nacg\nTN\n+read 1 details\n!!\n###\n');
     expect(r).toHaveLength(1);

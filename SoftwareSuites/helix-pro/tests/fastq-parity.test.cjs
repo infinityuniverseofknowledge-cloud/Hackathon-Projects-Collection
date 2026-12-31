@@ -81,6 +81,7 @@ function makeValidCorpus() {
       lines.push(...wrap(qualities, 1 + (pick(37))));
       expected.push({
         id: title.split(/\s+/)[0],
+        title,
         sequence: sequence.toUpperCase(),
         qualities,
         qscores: Array.from(qualities, (character) => character.charCodeAt(0) - 33),
@@ -110,6 +111,7 @@ test('both parsers accept a repeated identifier with or without the optional des
   ];
   const expected = [{
     id: 'read-17',
+    title: 'read-17 description metadata',
     sequence: 'AC',
     qualities: '!I',
     qscores: [0, 40],
@@ -120,9 +122,32 @@ test('both parsers accept a repeated identifier with or without the optional des
   }
 });
 
+test('both parsers preserve Illumina mate text in the full title, not in the read id', () => {
+  const title = 'INST:1:FC:1:1101:12:13 2:Y:18:ATCACG';
+  const text = `@${title}\nAC\n+${title}\n!!\n`;
+  const expected = [{ id: 'INST:1:FC:1:1101:12:13', title, sequence: 'AC', qualities: '!!', qscores: [0, 0] }];
+  assert.deepEqual(embeddedParser(text), expected);
+  assert.deepEqual(modularParser(text), expected);
+});
+
+test('FASTQ import handoff keeps the title and canvas labels prefer it within bounded widths', () => {
+  const handoffStart = html.indexOf('PRO.fastaRecords = recs.map(');
+  const callbackStart = html.indexOf('function(r)', handoffStart);
+  const callbackEnd = html.indexOf('});', callbackStart);
+  assert.ok(handoffStart >= 0 && callbackStart > handoffStart && callbackEnd > callbackStart,
+    'expected the reviewed FASTQ import handoff');
+  const callbackSource = html.slice(callbackStart, callbackEnd + 1);
+  const mapRecord = new vm.Script(`(${callbackSource})`, { filename: 'Helix-PRO.html#fastq-import-handoff' }).runInNewContext();
+  const title = 'INST:1:FC:1:1101:12:13 2:Y:18:ATCACG';
+  const handedOff = JSON.parse(JSON.stringify(mapRecord({ id: 'INST:1:FC:1:1101:12:13', title, sequence: 'AC', qualities: '!!' })));
+  assert.deepEqual(handedOff, { id: 'INST:1:FC:1:1101:12:13', title, sequence: 'AC', qualities: '!!' });
+  assert.ok(html.includes("ctx.fillText(r.title || r.id || '(no id)', 80, y, 250);"));
+  assert.ok(html.includes('ctx.fillText(r.title || r.id, 60, y, 840);'));
+});
+
 test('both parsers keep the declared Phred+33 mapping for an ambiguous quality byte', () => {
   const text = '@offset-ambiguous\nA\n+\nh\n';
-  const expected = [{ id: 'offset-ambiguous', sequence: 'A', qualities: 'h', qscores: [71] }];
+  const expected = [{ id: 'offset-ambiguous', title: 'offset-ambiguous', sequence: 'A', qualities: 'h', qscores: [71] }];
   assert.equal('h'.charCodeAt(0), 104);
   assert.equal(104 - 33, 71);
   assert.equal(104 - 64, 40);
@@ -193,6 +218,7 @@ test('both parsers map all printable Sanger quality bytes and reject adjacent bo
   const text = `@all-94\n${sequence}\n+\n${qualities}\n`;
   const expected = [{
     id: 'all-94',
+    title: 'all-94',
     sequence,
     qualities,
     qscores: Array.from({ length: 94 }, (_, i) => i)
@@ -213,7 +239,7 @@ test('exhaustively checks the declared ASCII IUPAC and Phred+33 boundaries', () 
     const symbol = String.fromCharCode(code);
     const input = `@r\n${symbol}\n+\n!`;
     if (allowed.includes(symbol)) {
-      const expected = [{ id: 'r', sequence: symbol.toUpperCase(), qualities: '!', qscores: [0] }];
+      const expected = [{ id: 'r', title: 'r', sequence: symbol.toUpperCase(), qualities: '!', qscores: [0] }];
       assert.deepEqual(embeddedParser(input), expected, `embedded IUPAC ASCII ${code}`);
       assert.deepEqual(modularParser(input), expected, `modular IUPAC ASCII ${code}`);
     } else {
@@ -226,7 +252,7 @@ test('exhaustively checks the declared ASCII IUPAC and Phred+33 boundaries', () 
       const quality = String.fromCharCode(code);
       const input = `@r\n${symbol}\n+\n${quality}`;
       if (code >= 33 && code <= 126) {
-        const expected = [{ id: 'r', sequence: symbol.toUpperCase(), qualities: quality, qscores: [code - 33] }];
+        const expected = [{ id: 'r', title: 'r', sequence: symbol.toUpperCase(), qualities: quality, qscores: [code - 33] }];
         assert.deepEqual(embeddedParser(input), expected, `embedded quality ASCII ${code} for ${symbol}`);
         assert.deepEqual(modularParser(input), expected, `modular quality ASCII ${code} for ${symbol}`);
       } else {
