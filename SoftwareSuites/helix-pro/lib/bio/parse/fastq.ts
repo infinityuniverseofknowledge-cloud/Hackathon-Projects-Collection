@@ -1,5 +1,7 @@
 export interface FastqRecord {
   id: string;
+  /** Full defline after "@"; optional for backward-compatible consumer-created records. */
+  title?: string;
   sequence: string;
   qualities: string;
   qscores: number[];
@@ -70,7 +72,7 @@ export function parseFASTQ(text: string): FastqRecord[] {
 
     const qualities = qualityParts.join('');
     const qscores = Array.from(qualities, (character) => character.charCodeAt(0) - 33);
-    out.push({ id, sequence, qualities, qscores });
+    out.push({ id, title, sequence, qualities, qscores });
   }
 
   return out;
