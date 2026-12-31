@@ -1622,11 +1622,26 @@ function buildRoom(){
 }
 
 function disposeNode(n){
-  if(n.geometry) n.geometry.dispose();
-  if(n.material){
-    if(Array.isArray(n.material)) n.material.forEach(function(m){m.dispose()});
-    else n.material.dispose();
+  if(!n)return;
+  var stack=[n],geometries=[],materials=[];
+  while(stack.length){
+    var node=stack.pop();
+    if(!node)continue;
+    if(node.geometry&&geometries.indexOf(node.geometry)===-1)geometries.push(node.geometry);
+    var nodeMaterials=Array.isArray(node.material)?node.material:(node.material?[node.material]:[]);
+    nodeMaterials.forEach(function(material){
+      if(material&&materials.indexOf(material)===-1)materials.push(material);
+    });
+    if(Array.isArray(node.children))node.children.forEach(function(child){stack.push(child);});
   }
+  var disposeError,disposeFailed=false;
+  function disposeResource(resource){
+    try{if(resource&&typeof resource.dispose==='function')resource.dispose();}
+    catch(error){if(!disposeFailed){disposeFailed=true;disposeError=error;}}
+  }
+  geometries.forEach(disposeResource);
+  materials.forEach(disposeResource);
+  if(disposeFailed)throw disposeError;
 }
 
 /* ============== Object builders ============== */
@@ -2168,7 +2183,7 @@ function getSpawnPos(){
   dir.normalize();
   var pos = APP.player.pos.clone().add(dir.multiplyScalar(2.5));
   pos.y = 0;
-  var mx = APP.roomW/2 - 0.6;
+  var mx =APP.roomW/2 - 0.6;
   var mz = APP.roomD/2 - 0.6;
   pos.x = clamp(pos.x, -mx, mx);
   pos.z = clamp(pos.z, -mz, mz);
@@ -2832,8 +2847,7 @@ function validateRoomData(data){
     var def={
       name:name,
       type:type,
-      color:color(sourceDef.color,'object color','#aaaaaa'),
-      w:number(sourceDef.w===undefined?0.5:sourceDef.w,'object width',0.01,100),
+      color:color(sourceDef.color,'object color','#aaaaaa'),w:number(sourceDef.w===undefined?0.5:sourceDef.w,'object width',0.01,100),
       h:number(sourceDef.h===undefined?0.5:sourceDef.h,'object height',0.01,100),
       d:number(sourceDef.d===undefined?0.5:sourceDef.d,'object depth',0.01,100)
     };
