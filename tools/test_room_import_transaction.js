@@ -714,4 +714,255 @@ test('retry cleanup detaches queued object from its current parent', () => {
  assert.equal(objectsGroup.children.length, 0);
 });
 
+test('disposeNode libera recursos nos descendentes e deduplica materiais compartilhados', () => {
+ const context = {};
+ installFunctions(context, roomSource, ['disposeNode']);
+ const counts = { geometry: 0, material: 0, sharedMaterial: 0 };
+ const sharedMaterial = { dispose() { counts.sharedMaterial += 1; } };
+ const root = {
+  geometry: { dispose() { counts.geometry += 1; } },
+  material: sharedMaterial,
+  children: [{
+   geometry: { dispose() { counts.geometry += 1; } },
+   material: [sharedMaterial, { dispose() { counts.material += 1; } }],
+   children: [{ geometry: { dispose() { counts.geometry += 1; } }, children: [] }]
+  }]
+ };
+ context.disposeNode(root);
+ assert.deepEqual(counts, { geometry: 3, material: 1, sharedMaterial: 1 });
+});
+
+test('importação libera recursos dos meshes internos do objeto anterior', () => {
+ const { context, APP } = makeRoomContext();
+ vm.runInContext(extractFunction(roomSource, 'disposeNode'), context);
+ const counts = { geometry: 0, material: 0 };
+ const old = APP.objects[0];
+ old.children = [{
+  geometry: { dispose() { counts.geometry += 1; } },
+  material: { dispose() { counts.material += 1; } },
+  children: []
+ }];
+ context.applyRoomData(validRoom({ objects: [] }));
+ assert.deepEqual(counts, { geometry: 1, material: 1 });
+ assert.equal(APP.objects.length, 0);
+});
+
+test('disposeNode libera os recursos de todos os builders reais com filhos', () => {
+ const context = { THREE: { DoubleSide: 2 } };
+ const resources = { geometry: [], material: [] };
+ function makeTracked(kind) {
+  return class {
+   constructor(parameters) {
+    this.parameters = parameters; this.disposeCalls = 0; this.normalComputations = 0;
+    if (kind === 'geometry') {
+     this.attributes = { position: { count: 4, getX(index) { return index / 4; }, setZ() {} } };
+     this.computeVertexNormals = () => { this.normalComputations += 1; };
+    }
+    resources[kind].push(this);
+   }
+   dispose() { this.disposeCalls += 1; }
+  };
+ }
+ function vector() {
+  return { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
+ }
+ class FakeObject3D {
+  constructor() { this.children = []; this.parent = null; this.position = vector(); this.rotation = vector(); this.scale = vector(); }
+  add(child) { this.children.push(child); child.parent = this; return this; }
+  translateX(distance) { this.position.x += distance; return this; }
+ }
+ class FakeGroup extends FakeObject3D {}
+ class FakeMesh extends FakeObject3D {
+  constructor(geometry, material) { super(); this.geometry = geometry; this.material = material; }
+  clone() {
+   const copy = new FakeMesh(this.geometry, this.material);
+   copy.position.set(this.position.x, this.position.y, this.position.z);
+   copy.rotation.set(this.rotation.x, this.rotation.y, this.rotation.z);
+   copy.scale.set(this.scale.x, this.scale.y, this.scale.z);
+   return copy;
+  }
+ }
+ class FakePointLight extends FakeObject3D {}
+ Object.assign(context.THREE, {
+  Group: FakeGroup, Mesh: FakeMesh, PointLight: FakePointLight,
+  BoxGeometry: makeTracked('geometry'), ConeGeometry: makeTracked('geometry'),
+  CylinderGeometry: makeTracked('geometry'), PlaneGeometry: makeTracked('geometry'),
+  SphereGeometry: makeTracked('geometry'), MeshBasicMaterial: makeTracked('material'),
+  MeshStandardMaterial: makeTracked('material')
+ });
+ vm.createContext(context);
+ const buildersStart = roomSource.indexOf('var BUILDERS = {');
+ const buildersEnd = roomSource.indexOf('\n};', buildersStart);
+ assert.notEqual(buildersStart, -1, 'missing production BUILDERS');
+ assert.notEqual(buildersEnd, -1, 'unterminated production BUILDERS');
+ vm.runInContext(roomSource.slice(buildersStart, buildersEnd + 3), context, { filename: 'BUILDERS.js' });
+ vm.runInContext(extractFunction(roomSource, 'disposeNode'), context, { filename: 'disposeNode.js' });
+ const names = Object.keys(context.BUILDERS);
+ assert.ok(names.length > 0, 'no production builders found');
+ for (const name of names) {
+  const geometryStart = resources.geometry.length;
+  const materialStart = resources.material.length;
+  const object = context.BUILDERS[name]('#123456', [1.2, 1.6, 0.8]);
+  context.disposeNode(object);
+  for (const geometry of resources.geometry.slice(geometryStart)) assert.equal(geometry.disposeCalls, 1, name + ' geometry disposal');
+  for (const material of resources.material.slice(materialStart)) assert.equal(material.disposeCalls, 1, name + ' material disposal');
+ }
+ assert.equal(names.length, 19, 'builder count changed; review this test');
+});
+
+test('disposeNode tenta os recursos restantes antes de relançar falha de dispose', () => {
+ const context = {};
+ installFunctions(context, roomSource, ['disposeNode']);
+ const failure = new Error('simulated first geometry disposal error');
+ const laterFailure = new Error('simulated later material disposal error');
+ const disposed = [];
+ const root = {
+  geometry: { dispose() { disposed.push('root geometry'); throw failure; } },
+  material: { dispose() { disposed.push('root material'); throw laterFailure; } },
+  children: [{
+   geometry: { dispose() { disposed.push('child geometry'); throw new Error('simulated second geometry disposal error'); } },
+   material: [{ dispose() { disposed.push('child material'); } }, null],
+   children: []
+  }]
+ };
+ assert.throws(() => context.disposeNode(root), error => error === failure);
+ assert.deepEqual(disposed, ['root geometry', 'child geometry', 'root material', 'child material']);
+});
+
+test('disposeNode cobre todas as máscaras de falha dos quatro recursos', () => {
+ const context = {};
+ installFunctions(context, roomSource, ['disposeNode']);
+ for (let mask = 0; mask < 16; mask += 1) {
+  const calls = [];
+  const errors = [0, 1, 2, 3].map(index => new Error('mask ' + mask + ' resource ' + index));
+  function tracked(name, index) {
+   return { dispose() { calls.push(name); if (mask & (1 << index)) throw errors[index]; } };
+  }
+  const root = {
+   geometry: tracked('root geometry', 0),
+   material: tracked('root material', 2),
+   children: [{ geometry: tracked('child geometry', 1), material: tracked('child material', 3), children: [] }]
+  };
+  const firstFailingIndex = [0, 1, 2, 3].find(index => mask & (1 << index));
+  if (firstFailingIndex === undefined) assert.doesNotThrow(() => context.disposeNode(root));
+  else assert.throws(() => context.disposeNode(root), error => error === errors[firstFailingIndex]);
+  assert.deepEqual(calls, ['root geometry', 'child geometry', 'root material', 'child material']);
+ }
+});
+
+test('importação mantém o commit e limpa recursos irmãos quando dispose antigo falha', () => {
+ const { context, APP, state, objectsGroup } = makeRoomContext();
+ vm.runInContext(extractFunction(roomSource, 'disposeNode'), context, { filename: 'disposeNode.js' });
+ const oldObject = APP.objects[0];
+ const failure = new Error('simulated persistent nested disposal error');
+ const disposed = [];
+ oldObject.geometry = { dispose() { disposed.push('root geometry'); throw failure; } };
+ oldObject.material = { dispose() { disposed.push('root material'); } };
+ oldObject.children = [{
+  geometry: { dispose() { disposed.push('child geometry'); } },
+  material: { dispose() { disposed.push('child material'); } },
+  children: []
+ }];
+ assert.doesNotThrow(() => context.applyRoomData(validRoom()));
+ assert.equal(APP.roomW, 10);
+ assert.equal(APP.objects.length, 1);
+ assert.equal(objectsGroup.children.length, 1);
+ assert.equal(APP.pendingRoomImportCleanup.length, 1);
+ assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+ assert.deepEqual(disposed, ['root geometry', 'child geometry', 'root material', 'child material']);
+ assert.match(state.toasts.at(-1), /cleanup/i);
+});
+
+test('importação descarta uma árvore real do builder e deduplica recursos clonados', () => {
+ const { context, APP, objectsGroup } = makeRoomContext();
+ const resources = { geometry: [], material: [] };
+ function vector() { return { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }; }
+ class FakeObject3D {
+  constructor() { this.children = []; this.parent = null; this.position = vector(); this.rotation = vector(); this.scale = vector(); this.userData = {}; }
+  add(child) { if (!this.children.includes(child)) this.children.push(child); child.parent = this; return this; }
+  remove(child) { const index = this.children.indexOf(child); if (index !== -1) this.children.splice(index, 1); if (child.parent === this) child.parent = null; return this; }
+ }
+ class FakeGroup extends FakeObject3D {}
+ class FakeMesh extends FakeObject3D {
+  constructor(geometry, material) { super(); this.geometry = geometry; this.material = material; }
+  clone() { const copy = newFakeMesh(this.geometry, this.material); copy.position.set(this.position.x, this.position.y, this.position.z); copy.rotation.set(this.rotation.x, this.rotation.y, this.rotation.z); copy.scale.set(this.scale.x, this.scale.y, this.scale.z); return copy; }
+ }
+ class FakeGeometry { constructor() { this.disposeCalls = 0; resources.geometry.push(this); } dispose() { this.disposeCalls += 1; } }
+ class FakeMaterial { constructor() { this.disposeCalls = 0; resources.material.push(this); } dispose() { this.disposeCalls += 1; } }
+ context.THREE = { Group: FakeGroup, Mesh: FakeMesh, BoxGeometry: FakeGeometry, MeshStandardMaterial: FakeMaterial };
+ const buildersStart = roomSource.indexOf('var BUILDERS = {');
+ const buildersEnd = roomSource.indexOf('\n};', buildersStart);
+ assert.notEqual(buildersStart, -1, 'missing production BUILDERS');
+ assert.notEqual(buildersEnd, -1, 'unterminated production BUILDERS');
+ vm.runInContext(roomSource.slice(buildersStart, buildersEnd + 3), context, { filename: 'BUILDERS.js' });
+ vm.runInContext(extractFunction(roomSource, 'buildObject'), context, { filename: 'buildObject.js' });
+ vm.runInContext(extractFunction(roomSource, 'disposeNode'), context, { filename: 'disposeNode.js' });
+ const def = { name: 'Sofá', type: 'sofa', color: '#123456', w: 1.8, h: 1, d: 0.9 };
+ const oldObject = context.buildObject(def);
+ APP.objects = [oldObject];
+ objectsGroup.children = [oldObject];
+ oldObject.parent = objectsGroup;
+ const previousResources = resources.geometry.concat(resources.material);
+ context.applyRoomData(validRoom({ objects: [{ def, pos: [0, 0, 0], rotY: 0, scale: 1 }] }));
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.equal(APP.objects.length, 1);
+ assert.equal(objectsGroup.children.length, 1);
+ for (const resource of previousResources) assert.equal(resource.disposeCalls, 1);
+ for (const resource of resources.geometry.concat(resources.material).filter(resource => !previousResources.includes(resource))) assert.equal(resource.disposeCalls, 0);
+});
+
+test('retry cleanup repete descarte após falha e libera a fila', () => {
+ const { context, APP } = makeRoomContext();
+ vm.runInContext(extractFunction(roomSource, 'disposeNode'), context, { filename: 'disposeNode.js' });
+ const oldObject = APP.objects[0];
+ const calls = { rootGeometry: 0, childGeometry: 0, rootMaterial: 0, childMaterial: 0 };
+ let fail = true;
+ oldObject.geometry = { dispose() { calls.rootGeometry += 1; if (fail) throw new Error('temporary geometry disposal error'); } };
+ oldObject.material = { dispose() { calls.rootMaterial += 1; } };
+ oldObject.children = [{
+  geometry: { dispose() { calls.childGeometry += 1; } },
+  material: { dispose() { calls.childMaterial += 1; } },
+  children: []
+ }];
+ context.applyRoomData(validRoom());
+ assert.equal(APP.objects.length, 1);
+ assert.equal(APP.pendingRoomImportCleanup.length, 1);
+ assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+ assert.deepEqual(calls, { rootGeometry: 1, childGeometry: 1, rootMaterial: 1, childMaterial: 1 });
+ fail = false;
+ context.applyRoomData(validRoom({ objects: [] }));
+ assert.equal(APP.objects.length, 0);
+ assert.equal(APP.pendingRoomImportCleanup.length, 0);
+ assert.deepEqual(calls, { rootGeometry: 2, childGeometry: 2, rootMaterial: 2, childMaterial: 2 });
+});
+
+test('importação conclui retry após cada máscara de falha dos recursos antigos', () => {
+ for (let mask = 0; mask < 16; mask += 1) {
+  const { context, APP, objectsGroup } = makeRoomContext();
+  vm.runInContext(extractFunction(roomSource, 'disposeNode'), context, { filename: 'disposeNode.js' });
+  const oldObject = APP.objects[0];
+  const calls = [0, 0, 0, 0];
+  let fail = true;
+  function tracked(index) {
+   return { dispose() { calls[index] += 1; if (fail && (mask & (1 << index))) throw new Error('mask ' + mask + ' resource ' + index); } };
+  }
+  oldObject.geometry = tracked(0);
+  oldObject.material = tracked(2);
+  oldObject.children = [{ geometry: tracked(1), material: tracked(3), children: [] }];
+  assert.doesNotThrow(() => context.applyRoomData(validRoom()));
+  assert.equal(APP.objects.length, 1);
+  if (mask) {
+   assert.equal(APP.pendingRoomImportCleanup.length, 1);
+   assert.equal(APP.pendingRoomImportCleanup[0], oldObject);
+  } else assert.equal(APP.pendingRoomImportCleanup.length, 0);
+  assert.deepEqual(calls, [1, 1, 1, 1]);
+  fail = false;
+  context.applyRoomData(validRoom({ objects: [] }));
+  assert.equal(APP.objects.length, 0);
+  assert.equal(objectsGroup.children.length, 0);
+  assert.equal(APP.pendingRoomImportCleanup.length, 0);
+  assert.deepEqual(calls, [1 + !!mask, 1 + !!mask, 1 + !!mask, 1 + !!mask]);
+ }
+});
+
 console.log('Passed ' + passed + ' 3D transaction groups.');
