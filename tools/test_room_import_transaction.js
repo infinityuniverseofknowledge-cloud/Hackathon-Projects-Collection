@@ -885,7 +885,7 @@ test('importação descarta uma árvore real do builder e deduplica recursos clo
  class FakeGroup extends FakeObject3D {}
  class FakeMesh extends FakeObject3D {
   constructor(geometry, material) { super(); this.geometry = geometry; this.material = material; }
-  clone() { const copy = newFakeMesh(this.geometry, this.material); copy.position.set(this.position.x, this.position.y, this.position.z); copy.rotation.set(this.rotation.x, this.rotation.y, this.rotation.z); copy.scale.set(this.scale.x, this.scale.y, this.scale.z); return copy; }
+  clone() { const copy = new FakeMesh(this.geometry, this.material); copy.position.set(this.position.x, this.position.y, this.position.z); copy.rotation.set(this.rotation.x, this.rotation.y, this.rotation.z); copy.scale.set(this.scale.x, this.scale.y, this.scale.z); return copy; }
  }
  class FakeGeometry { constructor() { this.disposeCalls = 0; resources.geometry.push(this); } dispose() { this.disposeCalls += 1; } }
  class FakeMaterial { constructor() { this.disposeCalls = 0; resources.material.push(this); } dispose() { this.disposeCalls += 1; } }
