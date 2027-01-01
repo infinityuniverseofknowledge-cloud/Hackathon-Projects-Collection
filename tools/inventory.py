@@ -48,10 +48,16 @@ def is_dependency_lockfile(name):
     return name.lower() in LOCKFILE_NAMES
 
 
+class NonRegularFileError(OSError):
+    pass
+
+
 def open_tracked_file(root, relative_path, flags):
     """Open a tracked relative path while refusing symlinked path components where supported."""
     relative = pathlib.PurePosixPath(relative_path)
-    if relative.is_absolute() or not relative.parts or '..' in relative.parts:
+    windows_relative = pathlib.PureWindowsPath(relative_path)
+    if (relative.is_absolute() or windows_relative.is_absolute() or windows_relative.drive
+            or '\\' in relative_path or not relative.parts or '..' in relative.parts):
         raise OSError('path is not a safe repository-relative path')
 
     directory_flags = os.O_RDONLY | getattr(os, 'O_CLOEXEC', 0)
@@ -83,7 +89,13 @@ def open_tracked_file(root, relative_path, flags):
         info = path.lstat()
         if not stat.S_ISDIR(info.st_mode):
             raise OSError('path component is not a directory')
-    return os.open(str(path / relative.parts[-1]), flags)
+    final_path = path / relative.parts[-1]
+    final_info = final_path.lstat()
+    if stat.S_ISLNK(final_info.st_mode):
+        raise OSError('final path is a symlink')
+    if not stat.S_ISREG(final_info.st_mode):
+        raise NonRegularFileError('path is not a regular file')
+    return os.open(str(final_path), flags)
 
 
 def inspect_python_setup_manifest(root, relative_path):
@@ -98,6 +110,8 @@ def inspect_python_setup_manifest(root, relative_path):
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
                 return False, 'not_regular_file'
             content = source.read(MAX_SETUP_PY_BYTES + 1)
+    except NonRegularFileError:
+        return False, 'not_regular_file'
     except (OSError, ValueError):
         return False, 'unreadable'
     finally:
