@@ -105,3 +105,27 @@ class InventorySetupSafetyTests(unittest.TestCase):
         self.assertEqual(result['setup_py_scan_skips'], [
             {'path': 'setup.py', 'reason': 'unreadable'},
         ])
+
+    @unittest.skipUnless(hasattr(os, 'symlink'), 'requires symlink support')
+    def test_setup_py_lstat_fallback_rejects_symlinked_paths(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
+            root = pathlib.Path(directory)
+            external = pathlib.Path(outside)
+            (root / 'candidate').mkdir()
+            (root / 'candidate' / 'setup.py').write_text(
+                'from setuptools import setup\nsetup(name="safe")\n'
+            )
+            (root / 'alias').symlink_to(external, target_is_directory=True)
+            (external / 'setup.py').write_text(
+                'from setuptools import setup\nsetup(name="outside")\n'
+            )
+            (root / 'linked').mkdir()
+            (root / 'linked' / 'setup.py').symlink_to(external / 'setup.py')
+            tracked = b'candidate/setup.py\0alias/setup.py\0linked/setup.py\0'
+            with patch('tools.inventory.subprocess.check_output', return_value=tracked), patch.object(inventory_module.os, 'supports_dir_fd', set()):
+                result = inventory(root)
+        self.assertEqual(result['dependency_manifests'], ['candidate/setup.py'])
+        self.assertEqual(result['setup_py_scan_skips'], [
+            {'path': 'alias/setup.py', 'reason': 'unreadable'},
+            {'path': 'linked/setup.py', 'reason': 'unreadable'},
+        ])
