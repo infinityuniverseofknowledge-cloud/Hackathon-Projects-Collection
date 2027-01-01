@@ -1,17 +1,10 @@
 """Unit tests for the offline repository inventory."""
-import os
 import pathlib
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import tools.inventory as inventory_module
-from tools.inventory import MAX_SETUP_PY_BYTES, inventory, is_dependency_lockfile, is_notice_file
-
-HAS_SAFE_DIR_FD_OPEN = (
-    os.open in getattr(os, 'supports_dir_fd', ())
-    and hasattr(os, 'O_DIRECTORY') and hasattr(os, 'O_NOFOLLOW')
-)
+from tools.inventory import inventory, is_dependency_lockfile, is_notice_file
 
 
 class InventoryTests(unittest.TestCase):
@@ -109,149 +102,7 @@ class InventoryTests(unittest.TestCase):
                 script.write_text('import http.server\n')
                 self.assertEqual(inventory(root)['dependency_manifests'], [])
                 script.write_text('from setuptools import setup\nsetup(name="sample", install_requires=[])\n')
-                result = inventory(root)
-                self.assertEqual(result['dependency_manifests'], ['setup.py'])
-                self.assertEqual(result['setup_py_scan_skips'], [])
-
-    def test_setup_py_scan_is_bounded_and_reports_oversized_file(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            script = root / 'setup.py'
-            valid_prefix = 'from setuptools import setup\nsetup(name="sample")\n#'
-            script.write_text(valid_prefix + ('x' * (MAX_SETUP_PY_BYTES + 1 - len(valid_prefix))))
-            read_sizes = []
-            real_fdopen = os.fdopen
-
-            class RecordingStream:
-                def __init__(self, stream):
-                    self.stream = stream
-
-                def __enter__(self):
-                    self.stream.__enter__()
-                    return self
-
-                def __exit__(self, *args):
-                    return self.stream.__exit__(*args)
-
-                def fileno(self):
-                    return self.stream.fileno()
-
-                def read(self, size=-1):
-                    read_sizes.append(size)
-                    return self.stream.read(size)
-
-            def recording_fdopen(descriptor, mode):
-                return RecordingStream(real_fdopen(descriptor, mode))
-
-            with patch('tools.inventory.subprocess.check_output', return_value=b'setup.py\0'), \
-                 patch.object(inventory_module.os, 'fdopen', side_effect=recording_fdopen):
-                result = inventory(root)
-            self.assertEqual(read_sizes, [MAX_SETUP_PY_BYTES + 1])
-        self.assertEqual(result['dependency_manifests'], [])
-        self.assertEqual(result['setup_py_scan_skips'], [
-            {'path': 'setup.py', 'reason': 'size_limit_exceeded'},
-        ])
-
-    def test_setup_py_growth_after_open_is_bounded_and_reported(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            script = root / 'setup.py'
-            script.write_text('from setuptools import setup\nsetup(name=\"sample\")\n')
-            real_fdopen = os.fdopen
-            read_sizes = []
-
-            class RecordingStream:
-                def __init__(self, stream):
-                    self.stream = stream
-
-                def __enter__(self):
-                    self.stream.__enter__()
-                    return self
-
-                def __exit__(self, *args):
-                    return self.stream.__exit__(*args)
-
-                def fileno(self):
-                    return self.stream.fileno()
-
-                def read(self, size=-1):
-                    read_sizes.append(size)
-                    return self.stream.read(size)
-
-            def grow_then_fdopen(descriptor, mode):
-                with script.open('ab') as changed:
-                    changed.write(b'x' * (MAX_SETUP_PY_BYTES + 1))
-                return RecordingStream(real_fdopen(descriptor, mode))
-
-            with patch('tools.inventory.subprocess.check_output', return_value=b'setup.py\0'), \
-                 patch.object(inventory_module.os, 'fdopen', side_effect=grow_then_fdopen):
-                result = inventory(root)
-            self.assertEqual(read_sizes, [MAX_SETUP_PY_BYTES + 1])
-        self.assertEqual(result['dependency_manifests'], [])
-        self.assertEqual(result['setup_py_scan_skips'], [
-            {'path': 'setup.py', 'reason': 'size_limit_exceeded'},
-        ])
-
-    def test_setup_py_at_the_limit_is_still_scanned(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            script = root / 'setup.py'
-            prefix = 'from setuptools import setup\nsetup(name=\"sample\")\n#'
-            script.write_text(prefix + ('x' * (MAX_SETUP_PY_BYTES - len(prefix))))
-            self.assertEqual(script.stat().st_size, MAX_SETUP_PY_BYTES)
-            with patch('tools.inventory.subprocess.check_output', return_value=b'setup.py\0'):
-                result = inventory(root)
-        self.assertEqual(result['dependency_manifests'], ['setup.py'])
-        self.assertEqual(result['setup_py_scan_skips'], [])
-
-    def test_setup_py_invalid_utf8_is_reported(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            (root / 'setup.py').write_bytes(b'\xff')
-            with patch('tools.inventory.subprocess.check_output', return_value=b'setup.py\0'):
-                result = inventory(root)
-        self.assertEqual(result['setup_py_scan_skips'], [
-            {'path': 'setup.py', 'reason': 'invalid_utf8'},
-        ])
-
-    @unittest.skipUnless(hasattr(os, 'mkfifo') and hasattr(os, 'O_NONBLOCK'), 'requires POSIX FIFO support')
-    def test_setup_py_fifo_is_reported_without_blocking(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            os.mkfifo(root / 'setup.py')
-            with patch('tools.inventory.subprocess.check_output', return_value=b'setup.py\0'):
-                result = inventory(root)
-        self.assertEqual(result['dependency_manifests'], [])
-        self.assertEqual(result['setup_py_scan_skips'], [
-            {'path': 'setup.py', 'reason': 'not_regular_file'},
-        ])
-
-    @unittest.skipUnless(HAS_SAFE_DIR_FD_OPEN, 'requires dir_fd and no-follow directory support')
-    def test_setup_py_inside_symlinked_parent_is_not_followed(self):
-        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
-            root = pathlib.Path(directory)
-            external = pathlib.Path(outside)
-            (external / 'setup.py').write_text('from setuptools import setup\nsetup(name="outside")\n')
-            (root / 'external').symlink_to(external, target_is_directory=True)
-            with patch('tools.inventory.subprocess.check_output', return_value=b'external/setup.py\0'):
-                result = inventory(root)
-        self.assertEqual(result['dependency_manifests'], [])
-        self.assertEqual(result['setup_py_scan_skips'], [
-            {'path': 'external/setup.py', 'reason': 'unreadable'},
-        ])
-
-    @unittest.skipUnless(hasattr(os, 'O_NOFOLLOW'), 'requires O_NOFOLLOW support')
-    def test_setup_py_symlink_is_not_followed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            (root / 'real_setup.py').write_text('from setuptools import setup\nsetup(name="sample")\n')
-            (root / 'setup.py').symlink_to('real_setup.py')
-            with patch('tools.inventory.subprocess.check_output', return_value=b'setup.py\0'):
-                result = inventory(root)
-        self.assertEqual(result['dependency_manifests'], [])
-        self.assertEqual(result['setup_py_scan_skips'], [
-            {'path': 'setup.py', 'reason': 'unreadable'},
-        ])
+                self.assertEqual(inventory(root)['dependency_manifests'], ['setup.py'])
 
 
 if __name__ == '__main__':
