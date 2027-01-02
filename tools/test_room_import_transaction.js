@@ -810,6 +810,65 @@ test('disposeNode libera os recursos de todos os builders reais com filhos', () 
  assert.equal(names.length, 19, 'builder count changed; review this test');
 });
 
+test('disposeNode termina em grafo cíclico reconvergente e deduplica recursos', () => {
+ const context = {};
+ installFunctions(context, roomSource, ['disposeNode']);
+ const disposed = [];
+ const resource = name => ({ dispose() { disposed.push(name); } });
+ const rootGeometry = resource('root geometry');
+ const branchGeometry = resource('branch geometry');
+ const leafGeometry = resource('leaf geometry');
+ const rootMaterial = resource('root material');
+ const sharedMaterial = resource('shared material');
+ const reads = { root: 0, left: 0, right: 0, shared: 0 };
+ const childLists = { root: [], left: [], right: [], shared: [] };
+ const makeNode = (name, geometry, material) => ({
+  geometry, material,
+  get children() { reads[name] += 1; assert.ok(reads[name] <= 2, name + ' was revisited in cyclic traversal'); return childLists[name]; }
+ });
+ const root = makeNode('root', rootGeometry, rootMaterial);
+ const left = makeNode('left', branchGeometry, sharedMaterial);
+ const right = makeNode('right', branchGeometry, sharedMaterial);
+ const shared = makeNode('shared', leafGeometry, sharedMaterial);
+ childLists.root = [left, right];
+ childLists.left = [shared];
+ childLists.right = [shared];
+ childLists.shared = [root, left];
+ context.disposeNode(root);
+ for (const count of Object.values(reads)) assert.ok(count <= 2);
+ assert.deepEqual(disposed.sort(), ['branch geometry', 'leaf geometry', 'root geometry', 'root material', 'shared material'].sort());
+});
+
+test('disposeNode percorre 64 grafos cíclicos determinísticos sem descarte duplicado', () => {
+ const context = {};
+ installFunctions(context, roomSource, ['disposeNode']);
+ let seed = 0x51f15e;
+ const random = max => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed % max; };
+ for (let graphIndex = 0; graphIndex < 64; graphIndex += 1) {
+  const count = 1 + graphIndex % 12;
+  const reads = Array(count).fill(0);
+  const edges = Array.from({ length: count }, () => []);
+  const geometry = Array.from({ length: 4 }, () => ({ calls: 0, dispose() { this.calls += 1; } }));
+  const materials = Array.from({ length: 5 }, () => ({ calls: 0, dispose() { this.calls += 1; } }));
+  const nodes = Array.from({ length: count }, (_, index) => ({
+   geometry: geometry[(index + graphIndex) % geometry.length],
+   material: [materials[(index * 2) % materials.length], materials[(index * 2 + 1) % materials.length]],
+   get children() { reads[index] += 1; assert.ok(reads[index] <= 2, 'generated graph did not terminate'); return edges[index]; }
+  }));
+  for (let index = 0; index < count; index += 1) {
+   edges[index].push(nodes[(index + 1) % count]);
+   const extraEdges = random(count + 1);
+   for (let edge = 0; edge < extraEdges; edge += 1) edges[index].push(nodes[random(count)]);
+  }
+  context.disposeNode(nodes[0]);
+  assert.ok(reads.every(value => value >= 1 && value <= 2));
+  const expectedGeometry = new Set(nodes.map(node => node.geometry));
+  const expectedMaterials = new Set(nodes.flatMap(node => node.material));
+  for (const item of expectedGeometry) assert.equal(item.calls, 1);
+  for (const item of expectedMaterials) assert.equal(item.calls, 1);
+ }
+});
+
 test('disposeNode tenta os recursos restantes antes de relançar falha de dispose', () => {
  const context = {};
  installFunctions(context, roomSource, ['disposeNode']);
