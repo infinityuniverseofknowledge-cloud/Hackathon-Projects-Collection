@@ -54,6 +54,7 @@ Depois abra no Chrome: http://localhost:8000
         test_compare_release_state.py
       docs/
         PAGES_PREFLIGHT_2026-12-29T0.md
+        PAGES_PREFLIGHT_2026-12-30T0.md
 
 ## Testes (desenvolvimento, sem pacotes Python)
 
@@ -90,7 +91,7 @@ Para comparar uma cópia local com um commit candidato, um commit-base e o corpo
       --baseline-ref baseline-commit-sha \
       --pages-url https://infinityuniverseofknowledge-cloud.github.io/Hackathon-Projects-Collection/SoftwareSuites/EcoGenesisAI/
 
-Prefira refs imutáveis (commit SHAs) ao registrar evidência. Código de saída 0 significa que os bytes locais, do alvo e do corpo lido de Pages coincidem; 1 significa divergência verificada; 2 significa falha de leitura, API ou validação. A saída declara se Pages coincide com o alvo, com a base ou com nenhum dos dois. As três leituras são sequenciais, não uma transação atômica; repita se houver deployment concorrente. O verificador prova igualdade de conteúdo, não qual ref/commit causou o deployment. O CLI usa os comparadores GET padrão e não faz deploy, merge nem grava no repositório; funções de callback injetadas por quem importa o módulo podem ter efeitos próprios e ficam fora dessa garantia. O preflight não é importado pelo app.
+Prefira refs imutáveis (commit SHAs) ao registrar evidência. Código de saída 0 significa que os bytes locais, do alvo e do corpo lido de Pages coincidem; 1 significa divergência verificada; 2 significa falha de leitura, API ou validação. A saída declara se Pages coincide com o alvo, com a base ou com nenhum dos dois. As três leituras são sequenciais, não uma transação atômica; repita se houver deployment concorrente. O verificador prova igualdade de conteúdo, não qual ref/commit causou o deployment. O CLI usa os comparadores GET padrão e não faz deploy, merge nem grava no repositório; funções de callback injetadas por quem importa o módulo podem ter efeitos próprios e ficam fora dessa garantia. O preflight não é importado pelo app. O CLI envia `Cache-Control: no-cache, max-age=0` e `Pragma: no-cache` como pedidos de revalidação e, quando disponíveis, inclui uma allowlist de cabeçalhos de cache em `published.cache_headers`. São diagnósticos: um CDN ainda pode responder `HIT`, e esses cabeçalhos não identificam o commit implantado nem garantem uma leitura da origem.
 
 ## Metodologia
 

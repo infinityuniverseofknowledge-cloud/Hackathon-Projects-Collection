@@ -14,6 +14,25 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_FILE_BYTES = 1_000_000
 READ_CHUNK_BYTES = 64 * 1024
+CACHE_DIAGNOSTIC_HEADERS = ("Cache-Control", "Age", "ETag", "Last-Modified", "X-Cache")
+MAX_CACHE_HEADER_CHARS = 256
+
+def _safe_cache_diagnostics(headers) -> dict:
+    """Return a small allowlist of printable response cache diagnostics."""
+    captured = {}
+    getter = getattr(headers, "get", None)
+    if getter is None:
+        return captured
+    for name in CACHE_DIAGNOSTIC_HEADERS:
+        value = getter(name)
+        if not isinstance(value, str):
+            continue
+        value = value.strip()
+        if (not value or len(value) > MAX_CACHE_HEADER_CHARS or
+                any(ord(char) < 32 or ord(char) == 127 for char in value)):
+            continue
+        captured[name.lower().replace("-", "_")] = value
+    return captured
 
 
 class CompareError(Exception):
@@ -126,12 +145,21 @@ def fetch_published_page(
     repo: str,
     url: str,
     opener: Optional[Callable] = None,
+    response_metadata: Optional[dict] = None,
 ) -> Tuple[bytes, str]:
-    """Fetch exact public HTML bytes; never sends credentials or writes remotely."""
+    """Fetch exact public HTML bytes and optionally record safe cache diagnostics.
+
+    Cache revalidation request directives are hints only; the returned response may
+    still come from an intermediary cache and cannot establish deployment provenance.
+    """
+    if response_metadata is not None and not isinstance(response_metadata, dict):
+        raise CompareError("Response metadata sink must be a dictionary")
     requested_path = _validated_pages_path(owner, repo, url)
     request = Request(url, headers={
         "Accept": "text/html",
         "Accept-Encoding": "identity",
+        "Cache-Control": "no-cache, max-age=0",
+        "Pragma": "no-cache",
         "User-Agent": "omega-readonly-pages-compare/1.0",
     })
     open_url = opener or build_opener(
@@ -160,6 +188,8 @@ def fetch_published_page(
             page_bytes = _read_bounded_response(response, MAX_FILE_BYTES, "Published page")
             if content_length is not None and len(page_bytes) != content_length:
                 raise CompareError("Published page body length did not match Content-Length")
+            if response_metadata is not None:
+                response_metadata.update(_safe_cache_diagnostics(headers))
     except HTTPError as exc:
         raise CompareError(f"Published page returned HTTP {exc.code}") from None
     except URLError as exc:
