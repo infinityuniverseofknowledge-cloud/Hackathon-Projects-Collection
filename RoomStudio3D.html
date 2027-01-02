@@ -1622,11 +1622,28 @@ function buildRoom(){
 }
 
 function disposeNode(n){
-  if(n.geometry) n.geometry.dispose();
-  if(n.material){
-    if(Array.isArray(n.material)) n.material.forEach(function(m){m.dispose()});
-    else n.material.dispose();
+  if(!n)return;
+  var stack=[n],seenNodes=[],geometries=[],materials=[];
+  while(stack.length){
+    var node=stack.pop();
+    if(!node||seenNodes.indexOf(node)!==-1)continue;
+    seenNodes.push(node);
+    if(node.geometry&&geometries.indexOf(node.geometry)===-1)geometries.push(node.geometry);
+    var nodeMaterials=Array.isArray(node.material)?node.material:(node.material?[node.material]:[]);
+    nodeMaterials.forEach(function(material){
+      if(material&&materials.indexOf(material)===-1)materials.push(material);
+    });
+    var children=node.children;
+    if(Array.isArray(children))children.forEach(function(child){stack.push(child);});
   }
+  var disposeError,disposeFailed=false;
+  function disposeResource(resource){
+    try{if(resource&&typeof resource.dispose==='function')resource.dispose();}
+    catch(error){if(!disposeFailed){disposeFailed=true;disposeError=error;}}
+  }
+  geometries.forEach(disposeResource);
+  materials.forEach(disposeResource);
+  if(disposeFailed)throw disposeError;
 }
 
 /* ============== Object builders ============== */
