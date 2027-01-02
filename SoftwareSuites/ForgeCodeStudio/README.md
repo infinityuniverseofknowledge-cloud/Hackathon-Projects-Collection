@@ -5,9 +5,9 @@ This folder contains a standalone HTML copy of Forge with additional safeguards 
 ## LLM request flow
 
 - The default model is `gpt-6-luna` and the default endpoint is OpenAI Chat Completions. `reasoning_effort` defaults to `none`; custom `temperature` is omitted.
-- The active file is **not** included unless “Include active file” is checked. Before sending, Forge opens a confirmation showing the endpoint origin and path, whether query parameters exist (their values are hidden in the dialog but are still sent), model, active file name, whether its contents are included, output token limit, and an approximate reference cost.
+- The active file is **not** included unless “Include active file” is checked. Before sending, Forge opens a confirmation showing the endpoint origin and path, that the API key will be sent from the browser in an Authorization header, whether query parameters exist (their values are hidden in the dialog but are still sent), model, active file name, whether its contents are included, output token limit, and an approximate reference cost.
 - A prompt is limited to 24,000 characters. An included file over 24,000 characters is rejected rather than silently truncated. Nothing is sent until the user clicks **Confirm & send**.
-- The API key is held in the page's memory and cleared after a request attempt or cancellation. The app does not save it to browser storage. A request sends the prompt, optional file contents, and API key to the configured endpoint; use only an endpoint you trust.
+- The API key is held in page memory and cleared after a request attempt or cancellation. The app does not save it to browser storage. The page still handles the secret and sends it directly to the configured endpoint. OpenAI says not to expose API keys in client-side code such as browsers/apps and recommends loading them on a server. Do not use a long-lived personal key here or load this page in a shared/public deployment; for production, put a server-side proxy between the app and provider. Use only an endpoint you trust.
 
 ## Limits and safety caveats
 
