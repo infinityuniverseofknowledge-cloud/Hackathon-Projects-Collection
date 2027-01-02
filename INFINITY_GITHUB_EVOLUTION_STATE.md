@@ -31,5 +31,9 @@
 
 - Estado: PR #25 aberta em draft, branch `evolution/ecogenesis-pages-cache-evidence-20261230t0`, base PR #23. PR #10 continua aberta e em draft contra `main`; não foi integrada nem alterada.
 - Nova leitura read-only de PR #10/local, GitHub API e Pages: `PAGE_BYTES_MATCH_BASELINE_ONLY`, exit 1. Candidate/local = 134.142 bytes, blob `0ecd19a5a59f0cd3d815e3d2601371cf531ca04b`; `main` e Pages = 133.505 bytes, blob `bc0ea13d10312519ab0df8a8207edc3297c529a3`. Resposta observada com `Age=0`, `X-Cache=MISS`, `Cache-Control=max-age=600`; cabeçalhos não provam proveniência. É uma amostra, não teste de estabilidade.
-- QA no snapshot remoto #25: 80 testes Python e 9 Node passaram. PR #25 teve 0 check runs nesta consulta; nenhum teste de navegador executado.
-- Relatório completo: `SoftwareSuites/EcoGenesisAI/docs/PAGES_PREFLIGHT_2027-01-02T0.md`. `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` retornou 404 nesta ref; não criado. Sem mudanças no HTML, licenças, `main` ou PRs alheias; sem merge, deploy ou publicação.
+- QA no snapshot remoto #25: 80 testes Python e 9 Node passaram. PR #25 teve 0 check runs; no momento deste checkpoint, ainda não havia teste de navegador neste ciclo.
+- Relatório: `SoftwareSuites/EcoGenesisAI/docs/PAGES_PREFLIGHT_2027-01-02T0.md`. `GLOBAL_SOFTWARE_INNOVATION_LAB_EXECUTION_STATE.md` retornou 404 nesta ref; não criado. Sem mudanças no HTML, licenças, `main` ou PRs alheias; sem merge, deploy ou publicação.
+
+## Follow-up do checkpoint 2027-01-02 — smoke da versão publicada
+
+- Depois do checkpoint, o site Pages atual foi aberto em navegador isolado e a navegação Compare exibiu “How You Compare”, consumo Energy `500.0 kWh/pp` e alvo `150`; console: 0 erros JavaScript e 0 requests falhos. O teste cobre somente a versão publicada, não o candidato PR #10 nem Android.
